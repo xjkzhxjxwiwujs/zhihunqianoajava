@@ -1,0 +1,29 @@
+R_DEF: Internal format may change without notice
+local
+color bg
+color card
+color cyan
+color cyan_l
+color green
+color green_l
+color ink
+color ink_2
+color ink_3
+color line
+color line_2
+color muted
+color orange
+color orange_l
+color primary
+color primary_d
+color primary_l
+color purple
+color purple_l
+color red
+color red_l
+color subtle
+drawable ic_launcher_oa
+drawable library_bg
+drawable login_campus
+string app_name
+style Theme.OaReimburse

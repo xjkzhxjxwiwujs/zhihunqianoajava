@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#F5F3EC</color>
+    <color name="card">#FFFFFF</color>
+    <color name="cyan">#31707E</color>
+    <color name="cyan_l">#E4EDEA</color>
+    <color name="green">#3E7D5C</color>
+    <color name="green_l">#E9F1EA</color>
+    <color name="ink">#22312B</color>
+    <color name="ink_2">#5C6B63</color>
+    <color name="ink_3">#93A097</color>
+    <color name="line">#E4E1D6</color>
+    <color name="line_2">#D8D4C6</color>
+    <color name="muted">#F1EEE4</color>
+    <color name="orange">#B7791F</color>
+    <color name="orange_l">#F6EEDD</color>
+    <color name="primary">#1E5C4F</color>
+    <color name="primary_d">#174A40</color>
+    <color name="primary_l">#E7EFEB</color>
+    <color name="purple">#6E5F4E</color>
+    <color name="purple_l">#EDE9E1</color>
+    <color name="red">#B4463C</color>
+    <color name="red_l">#F7E7E2</color>
+    <color name="subtle">#FDFCF8</color>
+    <string name="app_name">校园智能报销</string>
+    <style name="Theme.OaReimburse" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/primary</item>
+        <item name="android:colorPrimaryDark">@color/primary_d</item>
+        <item name="android:colorAccent">@color/primary</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/primary_d</item>
+        <item name="android:navigationBarColor">@color/card</item>
+    </style>
+</resources>
