@@ -1,0 +1,14 @@
+[
+    {
+        "merged": "com.example.oareimbursejava.app-debug-6:/drawable_ic_launcher_oa.xml.flat",
+        "source": "com.example.oareimbursejava.app-main-8:/drawable/ic_launcher_oa.xml"
+    },
+    {
+        "merged": "com.example.oareimbursejava.app-debug-6:/drawable_login_campus.jpg.flat",
+        "source": "com.example.oareimbursejava.app-main-8:/drawable/login_campus.jpg"
+    },
+    {
+        "merged": "com.example.oareimbursejava.app-debug-6:/drawable_library_bg.jpg.flat",
+        "source": "com.example.oareimbursejava.app-main-8:/drawable/library_bg.jpg"
+    }
+]
