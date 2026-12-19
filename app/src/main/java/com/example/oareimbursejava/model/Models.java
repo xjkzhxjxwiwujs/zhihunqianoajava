@@ -21,7 +21,6 @@ public final class Models {
 
     public static final String DEMO_PASSWORD = "Campus@2026";
 
-    /* ---------------- 颜色令牌（严格对应 styles.css :root） ---------------- */
     public static final int PRIMARY = 0xFF1E5C4F;
     public static final int PRIMARY_D = 0xFF174A40;
     public static final int PRIMARY_L = 0xFFE7EFEB;
@@ -65,7 +64,6 @@ public final class Models {
         return p != null ? p : COLORS.get("blue");
     }
 
-    /* ---------------- 状态映射 ---------------- */
     public static class StatusInfo {
         public final String label;
         public final String colorKey;
@@ -90,7 +88,6 @@ public final class Models {
         return info != null ? info : new StatusInfo(s == null ? "" : s, "gray");
     }
 
-    /* ---------------- 单据类型 ---------------- */
     public static class ClaimTypeInfo {
         public final String code;
         public final String label;
@@ -162,7 +159,6 @@ public final class Models {
         ROLE_LABEL.put("ADMIN", "管理员");
     }
 
-    /* ---------------- 演示账号 & 用户 ---------------- */
     public static class DemoAccount {
         public final String u;
         public final String name;
@@ -241,7 +237,6 @@ public final class Models {
         MOCK_USERS.put("admin", new User(99,"admin", "管理员", "信息中心",     Collections.singletonList("ADMIN"),     "admin"));
     }
 
-    /* ---------------- 流程节点 ---------------- */
     public static final Map<String, String> NODE_LABEL = new HashMap<>();
     static {
         NODE_LABEL.put("TEACHER_SPONSOR", "指导老师");
@@ -291,7 +286,6 @@ public final class Models {
         OCR_STATUS.put("FAILED",  new StatusInfo("识别失败", "red"));
     }
 
-    /* ---------------- 业务实体 ---------------- */
     public static class ClaimRow {
         public long id;
         public Long todoId;
@@ -705,7 +699,6 @@ public final class Models {
         }
     }
 
-    /* ---------------- FAQ 知识库（逐字对应 app.js） ---------------- */
     public static class FaqItem {
         public final String q;
         public final String a;
@@ -780,7 +773,6 @@ public final class Models {
             "发票验真", "驳回修改", "大额报销", "审批多久", "OCR识别", "催办", "转账打款"
     );
 
-    /* ---------------- 公共算法与格式化工具 ---------------- */
     private static final DecimalFormat MONEY_FMT = new DecimalFormat("#,##0.00");
 
     public static String money(Double n) {

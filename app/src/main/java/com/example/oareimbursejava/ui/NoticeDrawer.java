@@ -15,9 +15,6 @@ import com.example.oareimbursejava.model.Models.NotifyItem;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 1:1 复刻消息通知右侧抽屉（.notice-drawer）。
- */
 public class NoticeDrawer extends FrameLayout {
 
     private final Host host;
@@ -50,7 +47,6 @@ public class NoticeDrawer extends FrameLayout {
         plp.gravity = Gravity.END;
         addView(panel, plp);
 
-        // 头部
         LinearLayout head = new LinearLayout(ctx);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
@@ -83,7 +79,6 @@ public class NoticeDrawer extends FrameLayout {
         panel.addView(head);
         panel.addView(UiKit.divider(ctx));
 
-        // Tab 栏
         tabsBox = new LinearLayout(ctx);
         tabsBox.setOrientation(LinearLayout.HORIZONTAL);
         tabsBox.setPadding(UiKit.dp(ctx, 18), UiKit.dp(ctx, 10), UiKit.dp(ctx, 18), UiKit.dp(ctx, 10));

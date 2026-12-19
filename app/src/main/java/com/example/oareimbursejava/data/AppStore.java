@@ -40,11 +40,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * 本地完整状态引擎与持久化层：
- * - 1:1 复刻 app.js 的 SHARED_KEY、zhx_session、zhx_payee_*、zhx_tour_v1_*、14 条种子单据及角色数据；
- * - 额外持久化单据明细、发票确认状态与多节点审批闭环流转，确保任意角色提交 -> 审批 -> 财务确认 -> 归档全流程闭环。
- */
+/** 本地保存会话、单据、发票确认和多节点审批状态。 */
 public class AppStore {
 
     private static final String PREFS = "oa_reimburse_java_prefs";
@@ -108,7 +104,6 @@ public class AppStore {
         seedSharedData();
     }
 
-    /* ---------------- 会话与引导持久化 ---------------- */
     public void saveSession() {
         if (user == null) return;
         try {
@@ -151,7 +146,6 @@ public class AppStore {
         prefs.edit().putBoolean(KEY_TOUR_PREFIX + user.username, true).apply();
     }
 
-    /* ---------------- 收款卡号记忆 ---------------- */
     public String[] loadPayee() {
         if (user == null) return null;
         String raw = prefs.getString(KEY_PAYEE_PREFIX + user.username, null);
@@ -176,7 +170,6 @@ public class AppStore {
         }
     }
 
-    /* ---------------- 跨账号共享单据池 ---------------- */
     public List<ClaimRow> readShared() {
         List<ClaimRow> list = new ArrayList<>();
         String raw = prefs.getString(KEY_SHARED, "[]");
@@ -268,7 +261,6 @@ public class AppStore {
                 seedRow(302006, "SQ-2026-0913-002", "TRAVEL_APPLY", "出差申请", "APPROVED", null, 5600.0, "2026-09-13 09:00", "王老师", "wang", "赴苏州开展项目对接出差申请", "", "", "", false),
                 seedRow(302007, "KY-2026-0909-004", "FUND", "科研/项目基金", "RETURNED", "COLLEGE", 9800.0, "2026-09-09 16:42", "王老师", "wang", "横向项目外协服务费（缺合同附件被退回）", "王老师", "wang", "", false)
         );
-        // 与 app.js seed.forEach(r => SHARED.add(r)) 顺序保持一致（unshift 倒序写入）
         List<ClaimRow> out = new ArrayList<>();
         for (ClaimRow r : seed) out.add(0, r);
         writeShared(out);
@@ -280,7 +272,6 @@ public class AppStore {
         if (user != null) loadMockData();
     }
 
-    /* ---------------- 按当前登录角色加载视图数据（严格对应 app.js loadMockData） ---------------- */
     public void loadMockData() {
         if (user == null) return;
         boolean ap = user.isApprover();
@@ -304,7 +295,6 @@ public class AppStore {
             }
         }
 
-        // 待办列表
         todoRows = new ArrayList<>();
         if (ap && !fin) {
             ClaimRow t1 = seedRow(201, "SQ-2026-0921", "TRAVEL_APPLY", "出差申请", "APPROVING", "LEADER", 2800.0, "2026-09-20 08:42", "张同学", "zhang", "赴杭州参加全国高校电子信息学术年会", myName, me, "", false);
@@ -358,7 +348,6 @@ public class AppStore {
         // 超时单置顶
         todoRows.sort((a, b) -> Boolean.compare(b.timeout, a.timeout));
 
-        // 我的单据
         List<ClaimRow> presetMine = Arrays.asList(
                 seedRow(101, "SQ-2026-0921", "TRAVEL_APPLY", "出差申请", "APPROVING", "LEADER", 2800.0, "2026-09-20 08:42", myName, me, "赴杭州参加全国高校电子信息学术年会", "李主任", "li", "", false),
                 seedRow(102, "BX-2026-0918", "TRAVEL_CLAIM", "差旅报销", "APPROVING", fin ? "FINANCE" : "LEADER", 2346.80, "2026-09-18 14:22", myName, me, "杭州学术年会差旅费报销（高铁+住宿+补助）", fin ? myName : "李主任", fin ? me : "li", "", false),
@@ -380,7 +369,6 @@ public class AppStore {
             }
         }
 
-        // 财务台账
         List<ClaimRow> presetFinance = Arrays.asList(
                 seedRow(204, "BX-2026-0918", "TRAVEL_CLAIM", "差旅报销", "APPROVING", "FINANCE", 3176.50, "2026-09-18 14:22", "张同学", "zhang", "杭州学术年会差旅费报销", myName, me, "", false),
                 seedRow(205, "BX-2026-0917", "TRAVEL_CLAIM", "差旅报销", "APPROVING", "FINANCE", 1289.00, "2026-09-17 10:36", "王老师", "wang", "市内教学调研交通费报销", myName, me, "", true),
@@ -405,7 +393,6 @@ public class AppStore {
             }
         }
 
-        // 通知与公告
         NotifyItem ann = new NotifyItem(9001, "【公告】国庆节前报销受理截止时间提醒",
                 "9 月 29 日 17:00 前提交的单据可在节前完成审核，之后提交的顺延至节后处理。",
                 false, "2026-09-19 10:00", "notice", null, null);
@@ -468,7 +455,7 @@ public class AppStore {
         return null;
     }
 
-    /* ---------------- 构造单据详情（优先读取真实提交明细，缺失时按 app.js buildMockDetail 补全） ---------------- */
+    /** 优先读取已提交明细；没有明细时用单据上的字段补全。 */
     public ClaimDetail buildDetail(ClaimRow r) {
         ClaimDetail d = new ClaimDetail();
         d.form = r.copy();
@@ -536,7 +523,6 @@ public class AppStore {
             d.lastReturnComment = "住宿费发票缺少开票日期，请补充后重新提交";
         }
 
-        // 时间线
         List<String> chain = Models.claimChain(r);
         int idx = r.currentNode != null ? chain.indexOf(r.currentNode) : -1;
         d.timeline.add(new TimelineNode("SUBMIT", "提交申请", applicant, r.createdAt, "DONE", ""));
@@ -590,7 +576,6 @@ public class AppStore {
         return code;
     }
 
-    /* ---------------- 业务闭环动作：保存草稿 / 提交 / 审批 / 发票确认 ---------------- */
     public ClaimRow saveOrSubmitClaim(boolean asDraft, Long editId, String claimType, String reason,
                                       Long projectId, String startDate, String endDate, String remark,
                                       Long sourceApplyId, String payeeBank, String payeeAccount,
@@ -788,7 +773,6 @@ public class AppStore {
         );
     }
 
-    /* ---------------- 导出：Excel / CSV / JSON / 原生 PDF ---------------- */
     private File exportDir() {
         File dir = ctx.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS);
         if (dir == null) dir = ctx.getFilesDir();

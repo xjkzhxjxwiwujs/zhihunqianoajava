@@ -52,9 +52,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-/**
- * 1:1 复刻 index.html [data-page="create"] 与 app.js W 分步向导（含表单校验、Luhn、联动日期、事由自动关联、JSON 导入导出）。
- */
 public class WizardPage extends LinearLayout {
 
     private final Host host;
@@ -236,7 +233,6 @@ public class WizardPage extends LinearLayout {
         }
     }
 
-    /* ---------------- 步骤 1：选择类型 ---------------- */
     private void renderStep1() {
         Context ctx = getContext();
         String idt = host.store().user != null ? host.store().user.identity : "teacher";
@@ -311,13 +307,11 @@ public class WizardPage extends LinearLayout {
         stepContainer.addView(foot);
     }
 
-    /* ---------------- 步骤 2：基本信息 + 动态区 ---------------- */
     private void renderStep2() {
         Context ctx = getContext();
         AppStore st = host.store();
         boolean isApply = "TRAVEL_APPLY".equals(type);
 
-        // 自动绑卡带出
         if (!isApply && editClaimId == null && payeeBank.isEmpty() && payeeAccount.isEmpty()) {
             String[] saved = st.loadPayee();
             if (saved != null) {
@@ -327,7 +321,6 @@ public class WizardPage extends LinearLayout {
             }
         }
 
-        // 基本信息卡片
         LinearLayout baseCard = UiKit.panel(ctx);
         LinearLayout head = new LinearLayout(ctx);
         head.setOrientation(LinearLayout.HORIZONTAL);
@@ -345,7 +338,6 @@ public class WizardPage extends LinearLayout {
         head.addView(btnImp, impLp);
         baseCard.addView(head);
 
-        // 事由
         baseCard.addView(fieldTitle(ctx, "报销事由", true));
         etReason = formInput(ctx, "例如：赴杭州参加全国大学生电子设计竞赛", reason);
         errReason = errorView(ctx);
@@ -357,7 +349,6 @@ public class WizardPage extends LinearLayout {
         baseCard.addView(etReason);
         baseCard.addView(errReason);
 
-        // 申请部门 / 申请人（只读）
         LinearLayout roRow = new LinearLayout(ctx);
         roRow.setOrientation(LinearLayout.HORIZONTAL);
         LayoutParams roLp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
@@ -436,7 +427,6 @@ public class WizardPage extends LinearLayout {
         }
         stepContainer.addView(baseCard);
 
-        // 动态区卡片
         LinearLayout extraCard = UiKit.panel(ctx);
         LayoutParams exLp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         exLp.topMargin = UiKit.dp(ctx, 14);
@@ -524,7 +514,6 @@ public class WizardPage extends LinearLayout {
             extraCard.addView(spBank);
             extraCard.addView(errBank);
 
-            // 收款账号 + 填入演示卡号
             LinearLayout accHead = new LinearLayout(ctx);
             accHead.setOrientation(LinearLayout.HORIZONTAL);
             accHead.setGravity(Gravity.CENTER_VERTICAL);
@@ -749,7 +738,6 @@ public class WizardPage extends LinearLayout {
         }
     }
 
-    /* ---------------- 步骤 3：费用明细 + 发票上传 ---------------- */
     private void renderStep3() {
         Context ctx = getContext();
         LinearLayout card = UiKit.panel(ctx);
@@ -779,7 +767,6 @@ public class WizardPage extends LinearLayout {
             expenseRowsBox.setOrientation(LinearLayout.VERTICAL);
             card.addView(expenseRowsBox);
 
-            // 合计行
             LinearLayout totRow = new LinearLayout(ctx);
             totRow.setOrientation(LinearLayout.HORIZONTAL);
             totRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -1008,13 +995,11 @@ public class WizardPage extends LinearLayout {
         }
     }
 
-    /* ---------------- 步骤 4：单据摘要 + 审批链路预览 + 提交 ---------------- */
     private void renderStep4() {
         Context ctx = getContext();
         AppStore st = host.store();
         boolean isApply = "TRAVEL_APPLY".equals(type);
 
-        // 单据摘要
         LinearLayout sumCard = UiKit.panel(ctx);
         sumCard.addView(UiKit.text(ctx, "单据摘要", 15f, Models.INK, true));
         List<String[]> rows = new ArrayList<>();
@@ -1053,7 +1038,6 @@ public class WizardPage extends LinearLayout {
         }
         stepContainer.addView(sumCard);
 
-        // 审批链路预览
         LinearLayout chainCard = UiKit.panel(ctx);
         LayoutParams ccLp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         ccLp.topMargin = UiKit.dp(ctx, 14);
@@ -1142,7 +1126,6 @@ public class WizardPage extends LinearLayout {
         }
     }
 
-    /* ---------------- 严格分步校验与核对 ---------------- */
     private List<String> validateStep2() {
         List<String> errs = new ArrayList<>();
         if (reason.trim().isEmpty()) {
@@ -1272,7 +1255,6 @@ public class WizardPage extends LinearLayout {
         onPass.run();
     }
 
-    /* ---------------- 表单 JSON 导出 / 导入 ---------------- */
     private void exportFormJson() {
         try {
             JSONObject payload = new JSONObject();
@@ -1341,7 +1323,6 @@ public class WizardPage extends LinearLayout {
         }
     }
 
-    /* ---------------- 辅助控件 ---------------- */
     private LinearLayout chainRow(Context ctx, String sym, int dotBg, int dotFg, String title, String badge, String sub, boolean hasLine) {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);

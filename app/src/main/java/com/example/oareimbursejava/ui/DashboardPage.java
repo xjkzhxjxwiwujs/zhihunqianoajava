@@ -25,9 +25,6 @@ import com.example.oareimbursejava.model.Models.NotifyItem;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 1:1 复刻 index.html [data-page="dashboard"] 与 app.js renderDashboard()。
- */
 public class DashboardPage extends LinearLayout {
 
     private final Host host;
@@ -47,7 +44,6 @@ public class DashboardPage extends LinearLayout {
         this.host = host;
         setOrientation(LinearLayout.VERTICAL);
 
-        // 1. 报销进程看板（.process-board + 顶部 3dp 墨绿强调线）
         processBoard = new LinearLayout(ctx);
         processBoard.setOrientation(LinearLayout.VERTICAL);
         processBoard.setBackground(UiKit.roundBg(ctx, Models.CARD, Models.LINE, 1f, 12f));
@@ -81,7 +77,6 @@ public class DashboardPage extends LinearLayout {
         pbActions.addView(btnCreate, bcLp);
         pbInner.addView(pbActions, actLp);
 
-        // 筛选标签（当前节点 / 已完成 / 待处理 / 已驳回）
         HorizontalScrollView legendScroll = new HorizontalScrollView(ctx);
         legendScroll.setHorizontalScrollBarEnabled(false);
         pbLegend = new LinearLayout(ctx);
@@ -98,7 +93,6 @@ public class DashboardPage extends LinearLayout {
         processBoard.addView(pbInner, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         addView(processBoard, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
-        // 2. 进行中的报销 / 待我审批 面板
         LinearLayout listPanel = UiKit.panel(ctx);
         LayoutParams lpMargin = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         lpMargin.topMargin = UiKit.dp(ctx, 14);
@@ -119,7 +113,6 @@ public class DashboardPage extends LinearLayout {
         listPanel.addView(dashList, dlLp);
         addView(listPanel, lpMargin);
 
-        // 3. 通知与公告面板
         LinearLayout noticePanel = UiKit.panel(ctx);
         LayoutParams npMargin = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         npMargin.topMargin = UiKit.dp(ctx, 14);
@@ -140,14 +133,12 @@ public class DashboardPage extends LinearLayout {
         noticePanel.addView(dashNotice, dnLp);
         addView(noticePanel, npMargin);
 
-        // 4. 统计卡 2x2（#dashStats）
         dashStatsBox = new LinearLayout(ctx);
         dashStatsBox.setOrientation(LinearLayout.VERTICAL);
         LayoutParams dsLp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         dsLp.topMargin = UiKit.dp(ctx, 14);
         addView(dashStatsBox, dsLp);
 
-        // 5. 选择报销类型（#typeGrid）
         LinearLayout bt = UiKit.blockTitle(ctx, "选择报销类型", "按类型自动匹配审批链路");
         LayoutParams btLp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         btLp.topMargin = UiKit.dp(ctx, 22);
@@ -282,7 +273,6 @@ public class DashboardPage extends LinearLayout {
             else host.openClaimDrawer(r.id);
         });
 
-        // 头部行1：类型标签 + 超时标识 + 金额
         LinearLayout head1 = new LinearLayout(ctx);
         head1.setOrientation(LinearLayout.HORIZONTAL);
         head1.setGravity(Gravity.CENTER_VERTICAL);
@@ -299,7 +289,6 @@ public class DashboardPage extends LinearLayout {
         head1.addView(UiKit.text(ctx, r.amount != null ? Models.money(r.amount) : "—", 14.5f, Models.INK, true));
         lane.addView(head1);
 
-        // 标题 + 单号时间
         TextView reasonTv = UiKit.text(ctx, r.reason.isEmpty() ? r.claimNo : r.reason, 13.5f, Models.INK, true);
         reasonTv.setMaxLines(2);
         reasonTv.setEllipsize(TextUtils.TruncateAt.END);
@@ -312,7 +301,6 @@ public class DashboardPage extends LinearLayout {
         mlp.topMargin = UiKit.dp(ctx, 2);
         lane.addView(metaTv, mlp);
 
-        // 横向流程轨道（.pb-track）
         HorizontalScrollView trackScroll = new HorizontalScrollView(ctx);
         trackScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout track = new LinearLayout(ctx);
@@ -334,7 +322,6 @@ public class DashboardPage extends LinearLayout {
             else if (i < idx) { cls = "done"; sym = "✓"; }
             else if (i == idx) { cls = "current"; sym = "●"; }
 
-            // 连接线
             View line = new View(ctx);
             int lineColor = "done".equals(cls) ? Models.GREEN : "reject".equals(cls) ? Models.RED : Models.LINE_2;
             line.setBackgroundColor(lineColor);

@@ -26,9 +26,6 @@ import com.example.oareimbursejava.model.Models.TimelineNode;
 
 import java.io.File;
 
-/**
- * 1:1 复刻单据详情右侧抽屉（.drawer / .dr-head / .dr-amount-box / 发票确认占用 / 时间线 / 审批动作区）。
- */
 public class ClaimDetailDrawer extends FrameLayout {
 
     private final Host host;
@@ -117,7 +114,6 @@ public class ClaimDetailDrawer extends FrameLayout {
         boolean canDecide = todoId != null;
         boolean isFinNode = "FINANCE".equals(form.currentNode) && st.user != null && st.user.isFinance() && isClaim;
 
-        // 头部 .dr-head
         LinearLayout head = new LinearLayout(ctx);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.TOP);
@@ -141,13 +137,11 @@ public class ClaimDetailDrawer extends FrameLayout {
         drawerPanel.addView(head);
         drawerPanel.addView(UiKit.divider(ctx));
 
-        // 滚动内容区 .dr-body
         ScrollView sv = new ScrollView(ctx);
         LinearLayout body = new LinearLayout(ctx);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(UiKit.dp(ctx, 18), UiKit.dp(ctx, 16), UiKit.dp(ctx, 18), UiKit.dp(ctx, 20));
 
-        // 墨绿金额卡 .dr-amount-box
         LinearLayout amtBox = new LinearLayout(ctx);
         amtBox.setOrientation(LinearLayout.HORIZONTAL);
         amtBox.setGravity(Gravity.CENTER_VERTICAL);
@@ -164,7 +158,6 @@ public class ClaimDetailDrawer extends FrameLayout {
         amtBox.addView(stPill);
         body.addView(amtBox);
 
-        // 基本信息
         body.addView(sectionTitle(ctx, "基本信息"));
         addKv(body, ctx, "单号", form.claimNo);
         addKv(body, ctx, "申请人", d.applicantName);
@@ -291,7 +284,6 @@ public class ClaimDetailDrawer extends FrameLayout {
             }
         }
 
-        // 审批链路时间线
         body.addView(sectionTitle(ctx, "审批链路"));
         for (int i = 0; i < d.timeline.size(); i++) {
             TimelineNode n = d.timeline.get(i);
@@ -301,7 +293,6 @@ public class ClaimDetailDrawer extends FrameLayout {
         sv.addView(body);
         drawerPanel.addView(sv, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // 底部操作区
         drawerPanel.addView(UiKit.divider(ctx));
         if (canDecide) {
             LinearLayout opBox = new LinearLayout(ctx);

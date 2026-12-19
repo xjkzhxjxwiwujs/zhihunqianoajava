@@ -15,9 +15,7 @@ import android.widget.ImageView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
-/**
- * 原生 Canvas 绘制图标工厂，1:1 对照 icons.js 与 index.html 内联 SVG 图标。
- */
+/** 用 Canvas 绘制界面图标。 */
 public final class IconFactory {
 
     public static ImageView iconView(Context ctx, String name, int sizeDp, int color) {

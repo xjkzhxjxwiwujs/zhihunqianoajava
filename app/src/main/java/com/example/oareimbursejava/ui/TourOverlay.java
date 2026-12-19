@@ -18,9 +18,7 @@ import com.example.oareimbursejava.model.Models;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 1:1 复刻新手分步聚光灯引导（.tour-overlay / .tour-spot / .tour-card）。
- */
+/** 新手引导：按步骤高亮当前控件。 */
 public class TourOverlay extends FrameLayout {
 
     private static class Step {

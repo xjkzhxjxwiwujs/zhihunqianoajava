@@ -48,10 +48,7 @@ import androidx.core.view.WindowInsetsCompat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * 纯原生 Android Java 实现的「校园智能报销审批平台」主入口。
- * 完整 1:1 复刻 index.html + styles.css + icons.js + app.js 全部页面、配色、文案与业务闭环。
- */
+/** 校园智能报销审批平台主入口。 */
 public class MainActivity extends Activity implements Host {
 
     private static final int REQUEST_PICK_FILE = 109;
@@ -60,7 +57,6 @@ public class MainActivity extends Activity implements Host {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private FilePickCallback pendingFileCallback;
 
-    // 顶层容器
     private FrameLayout rootFrame;
     private FrameLayout loginLayer;
     private View librarySplash;
@@ -68,7 +64,6 @@ public class MainActivity extends Activity implements Host {
     private LoginView loginView;
     private FrameLayout appShell;
 
-    // 顶部栏控件
     private View menuBtn;
     private View shieldBtn;
     private View bellBtn;
@@ -78,7 +73,6 @@ public class MainActivity extends Activity implements Host {
     private TextView topNameTv;
     private TextView topRoleTv;
 
-    // 左侧导航抽屉
     private FrameLayout sidebarOverlay;
     private View sidebarMask;
     private View sidebarPanel;
@@ -87,12 +81,10 @@ public class MainActivity extends Activity implements Host {
     private final Map<String, LinearLayout> navItems = new LinkedHashMap<>();
     private TextView navTodoBadge;
 
-    // 角色切换下拉弹窗
     private FrameLayout roleMenuOverlay;
     private View roleMenuPanel;
     private int roleMenuGen;
 
-    // 主内容滚动区与 8 个业务页
     private ScrollView contentScroll;
     private FrameLayout pageHost;
     private DashboardPage dashboardPage;
@@ -104,7 +96,6 @@ public class MainActivity extends Activity implements Host {
     private ListPages.OcrDebugPage ocrDebugPage;
     private FaqPage faqPage;
 
-    // 右侧抽屉 / 引导 / Toast
     private ClaimDetailDrawer claimDrawer;
     private NoticeDrawer noticeDrawer;
     private TourOverlay tourOverlay;
@@ -174,7 +165,7 @@ public class MainActivity extends Activity implements Host {
         ViewCompat.requestApplyInsets(rootFrame);
     }
 
-    /** 首次进入登录前的全屏欢迎页：校园图 +「欢迎进入智汇签」+ 原介绍文案。 */
+    /** 首次进入登录前的全屏欢迎页。 */
     private FrameLayout buildWelcomeSplash() {
         FrameLayout splash = new FrameLayout(this);
         ImageView bg = new ImageView(this);
@@ -285,7 +276,6 @@ public class MainActivity extends Activity implements Host {
         appShell.addView(mainCol, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // 1. Topbar（58dp 高，白底细边）
         LinearLayout topbar = new LinearLayout(this);
         topbar.setOrientation(LinearLayout.HORIZONTAL);
         topbar.setGravity(Gravity.CENTER_VERTICAL);
@@ -299,7 +289,6 @@ public class MainActivity extends Activity implements Host {
         menuBtn = makeTopIconBtn("menu", Models.INK_2, v -> openSidebar());
         topbar.addView(menuBtn);
 
-        // 顶栏搜索框（回车搜索跳我的单据）
         LinearLayout searchBox = new LinearLayout(this);
         searchBox.setOrientation(LinearLayout.HORIZONTAL);
         searchBox.setGravity(Gravity.CENTER_VERTICAL);
@@ -331,11 +320,9 @@ public class MainActivity extends Activity implements Host {
         sblp.rightMargin = UiKit.dp(this, 6);
         topbar.addView(searchBox, sblp);
 
-        // 盾牌（新手引导）
         shieldBtn = makeTopIconBtn("shield", Models.INK_2, v -> startTour());
         topbar.addView(shieldBtn);
 
-        // 铃铛（消息通知 + 红色未读角标）
         FrameLayout bellWrap = new FrameLayout(this);
         bellWrap.setClickable(true);
         bellWrap.setOnClickListener(v -> openNoticeDrawer());
@@ -358,7 +345,6 @@ public class MainActivity extends Activity implements Host {
         bellBtn = bellWrap;
         topbar.addView(bellWrap, new LinearLayout.LayoutParams(UiKit.dp(this, 40), UiKit.dp(this, 40)));
 
-        // 右上角角色切换按钮
         LinearLayout roleBtn = new LinearLayout(this);
         roleBtn.setOrientation(LinearLayout.HORIZONTAL);
         roleBtn.setGravity(Gravity.CENTER_VERTICAL);
@@ -382,7 +368,6 @@ public class MainActivity extends Activity implements Host {
         roleBtn.addView(IconFactory.iconView(this, "down", 12, Models.INK_3));
         topbar.addView(roleBtn);
 
-        // 2. 主内容区（ScrollView + 8 页切换）
         contentScroll = new ScrollView(this);
         contentScroll.setFillViewport(true);
         pageHost = new FrameLayout(this);
@@ -408,13 +393,10 @@ public class MainActivity extends Activity implements Host {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
 
-        // 3. 左侧导航抽屉
         buildSidebarOverlay();
 
-        // 4. 角色切换下拉层
         buildRoleMenuOverlay();
 
-        // 5. 右侧单据详情抽屉 + 通知抽屉 + 新手引导
         claimDrawer = new ClaimDetailDrawer(this, this);
         appShell.addView(claimDrawer, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -445,7 +427,6 @@ public class MainActivity extends Activity implements Host {
         sidebar.setElevation(UiKit.dp(this, 10));
         sidebar.setClickable(true);
 
-        // 品牌头
         LinearLayout brand = new LinearLayout(this);
         brand.setOrientation(LinearLayout.HORIZONTAL);
         brand.setGravity(Gravity.CENTER_VERTICAL);
@@ -517,7 +498,6 @@ public class MainActivity extends Activity implements Host {
             navItems.put(pageKey, row);
         }
 
-        // 重置测试数据快捷入口（与 app.js App.resetMockData 对应）
         LinearLayout foot = new LinearLayout(this);
         foot.setOrientation(LinearLayout.VERTICAL);
         foot.setPadding(UiKit.dp(this, 14), UiKit.dp(this, 10), UiKit.dp(this, 14), UiKit.dp(this, 16));
@@ -761,7 +741,6 @@ public class MainActivity extends Activity implements Host {
         go("mine");
     }
 
-    /* ---------------- Host 接口实现 ---------------- */
     @Override public AppStore store() { return appStore; }
 
     @Override

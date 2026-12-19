@@ -7,11 +7,10 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.view.View;
 
+import java.util.Locale;
 import java.util.Random;
 
-/**
- * 1:1 复刻 app.js genMockCaptcha() 的原生图形验证码控件。
- */
+/** 登录页图形验证码。 */
 public class CaptchaView extends View {
 
     private static final String CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -62,7 +61,10 @@ public class CaptchaView extends View {
     }
 
     public boolean verify(String input) {
-        return input != null && code.equalsIgnoreCase(input.trim());
+        if (input == null || code == null || code.length() != 4) return false;
+        String typed = input.trim();
+        if (typed.length() != code.length()) return false;
+        return code.toUpperCase(Locale.ROOT).equals(typed.toUpperCase(Locale.ROOT));
     }
 
     @Override

@@ -15,9 +15,7 @@ import android.widget.TextView;
 
 import com.example.oareimbursejava.model.Models;
 
-/**
- * 1:1 对应 styles.css 设计系统（暖纸底 + 学院墨绿 + 细边框 + 小圆角）。
- */
+/** 界面控件的公共样式。 */
 public final class UiKit {
 
     public static int dp(Context ctx, float dp) {

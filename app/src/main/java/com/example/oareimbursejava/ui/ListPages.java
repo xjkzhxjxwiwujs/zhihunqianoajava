@@ -28,21 +28,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * 包含 5 个业务列表与看板页面，1:1 复刻 index.html 与 app.js：
- * - MinePage（我的单据）
- * - ApprovalPage（审批中心）
- * - FinancePage（财务看板）
- * - FinanceAllPage（财务 · 全部单据）
- * - OcrDebugPage（OCR 调试台）
- */
 public final class ListPages {
 
     private static final int PAGE_SIZE = 10;
 
-    /* ================================================================
-       我的单据
-       ================================================================ */
     public static class MinePage extends LinearLayout {
         private final Host host;
         private final LinearLayout tabsBox;
@@ -158,9 +147,6 @@ public final class ListPages {
         }
     }
 
-    /* ================================================================
-       审批中心
-       ================================================================ */
     public static class ApprovalPage extends LinearLayout {
         private final Host host;
         private final LinearLayout tabsBox;
@@ -243,9 +229,6 @@ public final class ListPages {
         }
     }
 
-    /* ================================================================
-       财务看板
-       ================================================================ */
     public static class FinancePage extends LinearLayout {
         private final Host host;
         private final LinearLayout kpiBox;
@@ -262,7 +245,6 @@ public final class ListPages {
             slp.topMargin = UiKit.dp(ctx, 3);
             addView(sub, slp);
 
-            // 工具栏：学年选择 + Excel / CSV / JSON 导出
             LinearLayout tools = new LinearLayout(ctx);
             tools.setOrientation(LinearLayout.HORIZONTAL);
             tools.setGravity(Gravity.CENTER_VERTICAL);
@@ -300,12 +282,10 @@ public final class ListPages {
             kpiBox.setOrientation(LinearLayout.VERTICAL);
             addView(kpiBox);
 
-            // 三个统计占位面板（严格对照 app.js renderFinance）
             addView(chartPlaceholderPanel(ctx, "月度报销金额趋势", "月度趋势统计将于二期上线"));
             addView(chartPlaceholderPanel(ctx, "报销类型分布", "报销类型分布统计将于二期上线"));
             addView(chartPlaceholderPanel(ctx, "部门报销金额 TOP 5", "部门报销统计将于二期上线"));
 
-            // 最近归档单据面板
             LinearLayout archPanel = UiKit.panel(ctx);
             LayoutParams apLp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
             apLp.topMargin = UiKit.dp(ctx, 14);
@@ -401,9 +381,6 @@ public final class ListPages {
         }
     }
 
-    /* ================================================================
-       财务 · 全部单据
-       ================================================================ */
     public static class FinanceAllPage extends LinearLayout {
         private final Host host;
         private final TextView subTv;
@@ -546,9 +523,6 @@ public final class ListPages {
         }
     }
 
-    /* ================================================================
-       OCR 调试台（管理员只读）
-       ================================================================ */
     public static class OcrDebugPage extends LinearLayout {
         private final Host host;
         private final LinearLayout rowsBox;
@@ -638,7 +612,6 @@ public final class ListPages {
         }
     }
 
-    /* ---------------- 公共列表行 ---------------- */
     private static View buildClaimListRow(Context ctx, ClaimRow r, boolean isTodo, Host host) {
         ClaimTypeInfo t = Models.TYPES.get(r.claimType);
         Models.StatusInfo st = Models.statusOf(r.status);

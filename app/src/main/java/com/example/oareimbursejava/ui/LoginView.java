@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.text.InputType;
+import android.text.method.PasswordTransformationMethod;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -22,9 +23,6 @@ import com.example.oareimbursejava.model.Models;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 1:1 复刻 index.html #login 与 styles.css .login-wrap。
- */
 public class LoginView extends ScrollView {
 
     private final Host host;
@@ -45,8 +43,6 @@ public class LoginView extends ScrollView {
         root.setOrientation(LinearLayout.VERTICAL);
         addView(root, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
-        // 欢迎页点进后直接进入统一身份认证，不再重复校园介绍横幅
-
         LinearLayout right = new LinearLayout(ctx);
         right.setOrientation(LinearLayout.VERTICAL);
         right.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -64,17 +60,14 @@ public class LoginView extends ScrollView {
         csLp.bottomMargin = UiKit.dp(ctx, 10);
         card.addView(cardSub, csLp);
 
-        // 账号
         card.addView(fieldLabel(ctx, "账号"));
         accountInput = makeInput(ctx, "校园账号（如 zhang）", InputType.TYPE_CLASS_TEXT);
         card.addView(wrapInputBox(ctx, "user", accountInput, null));
 
-        // 密码
         card.addView(fieldLabel(ctx, "密码"));
         passwordInput = makeInput(ctx, "请输入密码", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         card.addView(wrapInputBox(ctx, "lock", passwordInput, null));
 
-        // 验证码
         card.addView(fieldLabel(ctx, "验证码"));
         captchaInput = makeInput(ctx, "输入右侧验证码", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
         captchaInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
@@ -85,7 +78,6 @@ public class LoginView extends ScrollView {
         });
         card.addView(wrapInputBox(ctx, "refresh", captchaInput, captchaView));
 
-        // 记住账号 + 密码提示
         LinearLayout rowMeta = new LinearLayout(ctx);
         rowMeta.setOrientation(LinearLayout.HORIZONTAL);
         rowMeta.setGravity(Gravity.CENTER_VERTICAL);
@@ -101,7 +93,6 @@ public class LoginView extends ScrollView {
         rmLp.bottomMargin = UiKit.dp(ctx, 14);
         card.addView(rowMeta, rmLp);
 
-        // 登录按钮
         TextView loginBtn = UiKit.btnPrimary(ctx, "登 录", false);
         loginBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
         loginBtn.setPadding(0, UiKit.dp(ctx, 12), 0, UiKit.dp(ctx, 12));
@@ -116,7 +107,6 @@ public class LoginView extends ScrollView {
             return false;
         });
 
-        // 快速体验演示账号
         View div = UiKit.divider(ctx);
         LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, Math.max(1, UiKit.dp(ctx, 1)));
         divLp.topMargin = UiKit.dp(ctx, 20);
@@ -126,7 +116,6 @@ public class LoginView extends ScrollView {
         TextView quickTitle = UiKit.text(ctx, "快速体验（点击填充演示账号，密码自动填入，验证码请手动输入）", 12f, Models.INK_3, false);
         card.addView(quickTitle);
 
-        // 2列流式网格展示 6 个演示角色 chip
         LinearLayout chipsGrid = new LinearLayout(ctx);
         chipsGrid.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams cgLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
@@ -233,9 +222,12 @@ public class LoginView extends ScrollView {
         et.setHintTextColor(Models.INK_3);
         et.setTextColor(Models.INK);
         et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        et.setInputType(inputType);
         et.setBackground(null);
         et.setSingleLine(true);
+        et.setInputType(inputType);
+        if ((inputType & InputType.TYPE_TEXT_VARIATION_PASSWORD) != 0) {
+            et.setTransformationMethod(PasswordTransformationMethod.getInstance());
+        }
         et.setPadding(0, UiKit.dp(ctx, 10), 0, UiKit.dp(ctx, 10));
         return et;
     }

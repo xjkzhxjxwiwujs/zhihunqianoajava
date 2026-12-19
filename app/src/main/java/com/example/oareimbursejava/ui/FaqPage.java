@@ -28,9 +28,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-/**
- * 1:1 复刻 index.html [data-page="faq"] 与 app.js App.faq（含 2-4 gram 相关性评分、<mark> 高亮、AI 检索提示、分类浏览）。
- */
+/** 帮助中心：按关键词检索报销说明。 */
 public class FaqPage extends LinearLayout {
 
     private final Host host;
@@ -55,7 +53,6 @@ public class FaqPage extends LinearLayout {
         slp.bottomMargin = UiKit.dp(ctx, 14);
         addView(sub, slp);
 
-        // 搜索面板
         LinearLayout searchPanel = UiKit.panel(ctx);
         LinearLayout sBox = new LinearLayout(ctx);
         sBox.setOrientation(LinearLayout.HORIZONTAL);
@@ -87,7 +84,6 @@ public class FaqPage extends LinearLayout {
         sBox.addView(sBtn);
         searchPanel.addView(sBox);
 
-        // 热门搜索标签
         HorizontalScrollView hotScroll = new HorizontalScrollView(ctx);
         hotScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout hotRow = new LinearLayout(ctx);
@@ -114,12 +110,10 @@ public class FaqPage extends LinearLayout {
         searchPanel.addView(hotScroll, hsLp);
         addView(searchPanel);
 
-        // 结果面板
         LinearLayout resPanel = UiKit.panel(ctx);
         LayoutParams rpLp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         rpLp.topMargin = UiKit.dp(ctx, 14);
 
-        // 默认态：分类浏览
         defaultView = new LinearLayout(ctx);
         defaultView.setOrientation(LinearLayout.VERTICAL);
         LinearLayout dh = new LinearLayout(ctx);
@@ -171,7 +165,6 @@ public class FaqPage extends LinearLayout {
         defaultView.addView(catsBox, cblp);
         resPanel.addView(defaultView);
 
-        // 搜索态
         searchingView = new LinearLayout(ctx);
         searchingView.setOrientation(LinearLayout.VERTICAL);
         searchingView.setVisibility(View.GONE);
