@@ -25,6 +25,8 @@ import android.widget.TextView;
 
 import com.example.oareimbursejava.data.AppStore;
 import com.example.oareimbursejava.model.Models;
+import com.example.oareimbursejava.sign.SignatureCodec;
+import com.example.oareimbursejava.sign.SignaturePad;
 import com.example.oareimbursejava.model.Models.ChainPreviewNode;
 import com.example.oareimbursejava.model.Models.ClaimDetail;
 import com.example.oareimbursejava.model.Models.ClaimRow;
@@ -72,6 +74,8 @@ public class WizardPage extends LinearLayout {
     private String payeeBank = "";
     private String payeeAccount = "";
     private boolean payeeReusedBanner = false;
+    private String applicantSignature = "";
+    private SignaturePad signPad;
 
     private final List<PersonItem> persons = new ArrayList<>();
     private final List<LegItem> legs = new ArrayList<>();
@@ -148,6 +152,8 @@ public class WizardPage extends LinearLayout {
         payeeBank = "";
         payeeAccount = "";
         payeeReusedBanner = false;
+        applicantSignature = "";
+        signPad = null;
         persons.clear();
         legs.clear();
         expenses.clear();
@@ -161,6 +167,7 @@ public class WizardPage extends LinearLayout {
         ClaimDetail d = st.buildDetail(row);
         this.type = row.claimType;
         this.reason = row.reason != null ? row.reason : "";
+        this.applicantSignature = d.applicantSignature == null ? "" : d.applicantSignature;
         if ("TRAVEL_APPLY".equals(type)) {
             this.projectId = d.projectId != null ? d.projectId : 1L;
             this.dateStart = d.startDate;
@@ -182,6 +189,7 @@ public class WizardPage extends LinearLayout {
     }
 
     private void gotoStep(int s) {
+        if (step == 2) captureSignature();
         this.step = s;
         renderStepper();
         stepContainer.removeAllViews();
@@ -236,6 +244,8 @@ public class WizardPage extends LinearLayout {
     private void renderStep1() {
         Context ctx = getContext();
         String idt = host.store().user != null ? host.store().user.identity : "teacher";
+        // 点击类型后会再次渲染本步；先清掉旧列表，避免选中卡片被重复追加到下方
+        stepContainer.removeAllViews();
         LinearLayout list = new LinearLayout(ctx);
         list.setOrientation(LinearLayout.VERTICAL);
 
@@ -552,6 +562,19 @@ public class WizardPage extends LinearLayout {
         }
         stepContainer.addView(extraCard, exLp);
 
+        LinearLayout signCard = UiKit.panel(ctx);
+        LayoutParams signLp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        signLp.topMargin = UiKit.dp(ctx, 14);
+        signCard.addView(UiKit.text(ctx, "申请人签名", 15f, Models.INK, true));
+        TextView signHint = UiKit.text(ctx, "请在下方手写签名，确认本次填写内容。", 12f, Models.INK_3, false);
+        LayoutParams hintLp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        hintLp.topMargin = UiKit.dp(ctx, 4);
+        hintLp.bottomMargin = UiKit.dp(ctx, 10);
+        signCard.addView(signHint, hintLp);
+        signPad = new SignaturePad(ctx, applicantSignature);
+        signCard.addView(signPad, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        stepContainer.addView(signCard, signLp);
+
         LinearLayout foot = stepFooter(ctx);
         TextView prev = UiKit.btnGhost(ctx, "上一步", false);
         prev.setOnClickListener(v -> gotoStep(1));
@@ -560,6 +583,7 @@ public class WizardPage extends LinearLayout {
         LayoutParams nlp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         nlp.leftMargin = UiKit.dp(ctx, 10);
         next.setOnClickListener(v -> {
+            captureSignature();
             List<String> errs = validateStep2();
             if (!errs.isEmpty()) {
                 host.toast("请完善以下必填项：" + joinUnique(errs), true);
@@ -1025,6 +1049,7 @@ public class WizardPage extends LinearLayout {
             rows.add(new String[]{"发票", invoices.size() + " 张"});
             rows.add(new String[]{"收款账户", (payeeBank.isEmpty() ? "—" : payeeBank) + " " + payeeAccount});
         }
+        rows.add(new String[]{"申请人签名", SignatureCodec.hasImage(applicantSignature) ? "已签署" : "未签署"});
         for (String[] r : rows) {
             LinearLayout tr = new LinearLayout(ctx);
             tr.setOrientation(LinearLayout.HORIZONTAL);
@@ -1108,13 +1133,14 @@ public class WizardPage extends LinearLayout {
             if (tot <= 0) errs.add("费用金额");
             if (invoices.isEmpty()) errs.add("发票");
         }
+        if (!SignatureCodec.hasImage(applicantSignature)) errs.add("申请人签名");
         if (!errs.isEmpty()) {
             host.toast("请完善以下必填项：" + joinUnique(errs), true);
             return;
         }
         ClaimRow created = host.store().saveOrSubmitClaim(
                 asDraft, editClaimId, type, reason, projectId, dateStart, dateEnd, remark2,
-                sourceApplyId, payeeBank, payeeAccount, persons, legs, expenses, invoices);
+                sourceApplyId, payeeBank, payeeAccount, persons, legs, expenses, invoices, applicantSignature);
         host.refreshChrome();
         if (asDraft) {
             editClaimId = created.id;
@@ -1124,6 +1150,11 @@ public class WizardPage extends LinearLayout {
             host.go("mine");
             host.toast("提交成功！单据已流转至" + created.currentAssigneeName + "（演示模式）", false);
         }
+    }
+
+    private void captureSignature() {
+        if (signPad == null) return;
+        applicantSignature = signPad.hasSignature() ? signPad.exportPngBase64() : "";
     }
 
     private List<String> validateStep2() {
@@ -1173,11 +1204,12 @@ public class WizardPage extends LinearLayout {
             } else if (!payeeAccount.matches("^\\d{19}$")) {
                 showErr(etAccount, errAccount, "卡号必须为 19 位数字（当前 " + payeeAccount.length() + " 位）");
                 errs.add("卡号位数");
-            } else if (!Models.luhnValid(payeeAccount)) {
+            } else             if (!Models.luhnValid(payeeAccount)) {
                 showErr(etAccount, errAccount, "卡号校验未通过（Luhn 校验码不符），请核对");
                 errs.add("卡号校验");
             }
         }
+        if (!SignatureCodec.hasImage(applicantSignature)) errs.add("申请人签名");
         return errs;
     }
 

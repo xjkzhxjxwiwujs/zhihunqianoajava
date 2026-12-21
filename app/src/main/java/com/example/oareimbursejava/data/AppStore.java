@@ -2,10 +2,14 @@ package com.example.oareimbursejava.data;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.pdf.PdfDocument;
+
+import com.example.oareimbursejava.sign.SignatureCodec;
 import android.os.Environment;
 
 import com.example.oareimbursejava.model.Models;
@@ -479,6 +483,9 @@ public class AppStore {
             d.payeeAccount = saved.optString("payeeAccount", "");
             d.payeeAccountMasked = saved.optString("payeeAccountMasked", d.payeeAccountMasked);
             d.lastReturnComment = saved.optString("lastReturnComment", r.lastReturnComment);
+            d.applicantSignature = saved.optString("applicantSignature", "");
+            JSONArray signs = saved.optJSONArray("approvalSignatures");
+            if (signs != null) d.approvalSignatures = signs;
 
             JSONArray pa = saved.optJSONArray("persons");
             if (pa != null) for (int i = 0; i < pa.length(); i++) d.persons.add(PersonItem.fromJson(pa.optJSONObject(i)));
@@ -560,9 +567,22 @@ public class AppStore {
                     assignee = r.currentAssigneeName;
                 }
             }
-            d.timeline.add(new TimelineNode(node, label, assignee, actedAt, state, comment));
+            TimelineNode timelineNode = new TimelineNode(node, label, assignee, actedAt, state, comment);
+            timelineNode.signatureImage = signatureForNode(d.approvalSignatures, node);
+            d.timeline.add(timelineNode);
         }
         return d;
+    }
+
+    private static String signatureForNode(JSONArray signs, String node) {
+        if (signs == null || node == null) return "";
+        for (int i = signs.length() - 1; i >= 0; i--) {
+            JSONObject item = signs.optJSONObject(i);
+            if (item != null && node.equals(item.optString("node"))) {
+                return item.optString("image", "");
+            }
+        }
+        return "";
     }
 
     public String dictLabel(String type, String code) {
@@ -580,7 +600,8 @@ public class AppStore {
                                       Long projectId, String startDate, String endDate, String remark,
                                       Long sourceApplyId, String payeeBank, String payeeAccount,
                                       List<PersonItem> persons, List<LegItem> legs,
-                                      List<ExpenseItem> expenses, List<InvoiceItem> invoices) {
+                                      List<ExpenseItem> expenses, List<InvoiceItem> invoices,
+                                      String applicantSignature) {
         boolean isApply = "TRAVEL_APPLY".equals(claimType);
         long id = (editId != null && editId > 0) ? editId : (System.currentTimeMillis() % 900000L + 100000L);
         ClaimRow existing = findClaimById(id);
@@ -617,8 +638,14 @@ public class AppStore {
         upsertShared(row);
 
         ClaimDetail detail = new ClaimDetail();
+        JSONObject previous = loadDetailExtra(id);
+        if (previous != null) {
+            JSONArray oldSigns = previous.optJSONArray("approvalSignatures");
+            if (oldSigns != null) detail.approvalSignatures = oldSigns;
+        }
         detail.form = row;
         detail.applicantName = row.applicantName;
+        detail.applicantSignature = applicantSignature == null ? "" : applicantSignature;
         detail.projectId = projectId;
         if (projectId != null) {
             for (ProjectItem p : projects) {
@@ -699,8 +726,15 @@ public class AppStore {
     }
 
     public DecideResult decide(long todoId, String action, String comment) {
+        return decide(todoId, action, comment, "");
+    }
+
+    public DecideResult decide(long todoId, String action, String comment, String signaturePng) {
         if (("return".equals(action) || "reject".equals(action)) && (comment == null || comment.trim().isEmpty())) {
             return new DecideResult(false, "退回 / 驳回必须填写审批意见");
+        }
+        if ("pass".equals(action) && (signaturePng == null || signaturePng.trim().isEmpty())) {
+            return new DecideResult(false, "确认通过前请先完成手写签名");
         }
         ClaimRow todo = findTodoByTodoId(todoId);
         if (todo == null) return new DecideResult(false, "待办不存在");
@@ -739,6 +773,15 @@ public class AppStore {
                 updated.timeout = false;
                 toastMsg = "已通过，单据已审批办结（演示模式）";
             }
+            try {
+                JSONObject sign = new JSONObject();
+                sign.put("node", todo.currentNode == null ? "" : todo.currentNode);
+                sign.put("name", user != null ? user.realName : "");
+                sign.put("username", user != null ? user.username : "");
+                sign.put("signedAt", Models.fmtNow());
+                sign.put("image", signaturePng);
+                detail.approvalSignatures.put(sign);
+            } catch (Exception ignored) {}
             upsertShared(updated);
             saveDetailExtra(updated.id, detail);
             loadMockData();
@@ -910,6 +953,15 @@ public class AppStore {
                 c.drawText("    意见：" + n.comment, 56, y, subP);
                 y += 16;
             }
+        }
+
+        Bitmap applicantSign = SignatureCodec.fromBase64(d.applicantSignature);
+        if (applicantSign != null && y < 740) {
+            y += 8;
+            c.drawText("申请人签名", 48, y, labelP);
+            y += 8;
+            c.drawBitmap(applicantSign, null, new RectF(48, y, 220, y + 56), null);
+            applicantSign.recycle();
         }
 
         c.drawText("本单据由校园智能报销审批平台生成 · 打印时间 " + Models.fmtNow(), 130, 800, subP);

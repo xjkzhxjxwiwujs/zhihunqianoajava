@@ -1,9 +1,12 @@
 package com.example.oareimbursejava.sign;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
 import android.util.TypedValue;
 import android.view.MotionEvent;
 import android.view.View;
@@ -27,6 +30,7 @@ public class SignatureView extends View {
     private float lastY;
     private boolean hasPoint;
     private int pointCount;
+    private Bitmap stamp;
     private Listener listener;
 
     public SignatureView(Context ctx) {
@@ -50,7 +54,33 @@ public class SignatureView extends View {
     }
 
     public boolean isEmpty() {
-        return pointCount == 0;
+        return pointCount == 0 && stamp == null;
+    }
+
+    public boolean hasFreshStroke() {
+        return pointCount >= 12;
+    }
+
+    public void setStamp(Bitmap bitmap) {
+        stamp = bitmap;
+        path.reset();
+        hasPoint = false;
+        pointCount = 0;
+        invalidate();
+        notifyChanged();
+    }
+
+    public Bitmap exportBitmap() {
+        if (pointCount == 0 && stamp != null) {
+            return stamp.copy(Bitmap.Config.ARGB_8888, false);
+        }
+        int w = Math.max(getWidth(), 1);
+        int h = Math.max(getHeight(), 1);
+        Bitmap bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        canvas.drawColor(Color.WHITE);
+        canvas.drawPath(path, ink);
+        return bitmap;
     }
 
     public int getPointCount() {
@@ -69,6 +99,7 @@ public class SignatureView extends View {
         path.reset();
         hasPoint = false;
         pointCount = 0;
+        stamp = null;
         invalidate();
         notifyChanged();
     }
@@ -76,6 +107,10 @@ public class SignatureView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
+        if (pointCount == 0 && stamp != null) {
+            canvas.drawBitmap(stamp, null, new RectF(0, 0, getWidth(), getHeight()), null);
+            return;
+        }
         if (pointCount == 0) {
             canvas.drawText("按住并滑动，留下手写签名", getWidth() / 2f, getHeight() / 2f, hintPaint);
         }
@@ -87,6 +122,11 @@ public class SignatureView extends View {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             getParent().requestDisallowInterceptTouchEvent(true);
+            if (stamp != null) {
+                stamp = null;
+                path.reset();
+                pointCount = 0;
+            }
             lastX = event.getX();
             lastY = event.getY();
             path.moveTo(lastX, lastY);

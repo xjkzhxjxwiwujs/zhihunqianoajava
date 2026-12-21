@@ -37,7 +37,6 @@ public class DashboardPage extends LinearLayout {
     private final TextView dashListLink;
     private final LinearLayout dashList;
     private final LinearLayout dashNotice;
-    private final LinearLayout typeGrid;
 
     public DashboardPage(Context ctx, Host host) {
         super(ctx);
@@ -138,16 +137,6 @@ public class DashboardPage extends LinearLayout {
         LayoutParams dsLp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         dsLp.topMargin = UiKit.dp(ctx, 14);
         addView(dashStatsBox, dsLp);
-
-        LinearLayout bt = UiKit.blockTitle(ctx, "选择报销类型", "按类型自动匹配审批链路");
-        LayoutParams btLp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        btLp.topMargin = UiKit.dp(ctx, 22);
-        btLp.bottomMargin = UiKit.dp(ctx, 12);
-        addView(bt, btLp);
-
-        typeGrid = new LinearLayout(ctx);
-        typeGrid.setOrientation(LinearLayout.VERTICAL);
-        addView(typeGrid, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
     }
 
     public void render() {
@@ -162,7 +151,6 @@ public class DashboardPage extends LinearLayout {
         renderDashList(ctx, st, rows, isAp);
         renderDashNotice(ctx, st);
         renderStats(ctx, st, rows, isAp);
-        renderTypeGrid(ctx, st);
     }
 
     private void renderPbLegend(Context ctx, AppStore st) {
@@ -568,48 +556,6 @@ public class DashboardPage extends LinearLayout {
             LayoutParams rlp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
             if (i > 0) rlp.topMargin = UiKit.dp(ctx, 10);
             dashStatsBox.addView(row, rlp);
-        }
-    }
-
-    private void renderTypeGrid(Context ctx, AppStore st) {
-        typeGrid.removeAllViews();
-        String idt = st.user != null ? st.user.identity : "teacher";
-        int idx = 0;
-        for (ClaimTypeInfo t : Models.TYPES.values()) {
-            LinearLayout card = new LinearLayout(ctx);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackground(UiKit.roundBg(ctx, Models.CARD, Models.LINE, 1f, 10f));
-            card.setPadding(UiKit.dp(ctx, 16), UiKit.dp(ctx, 15), UiKit.dp(ctx, 16), UiKit.dp(ctx, 15));
-            card.setElevation(UiKit.dp(ctx, 1));
-            card.setClickable(true);
-            card.setOnClickListener(v -> host.startCreate(t.code, null));
-
-            LinearLayout top = new LinearLayout(ctx);
-            top.setOrientation(LinearLayout.HORIZONTAL);
-            top.setGravity(Gravity.CENTER_VERTICAL);
-            top.addView(UiKit.iconBadge(ctx, t.icon, t.color, 40, 21));
-            TextView title = UiKit.text(ctx, t.label, 15f, Models.INK, true);
-            LayoutParams tlp = new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
-            tlp.leftMargin = UiKit.dp(ctx, 12);
-            top.addView(title, tlp);
-            card.addView(top);
-
-            TextView desc = UiKit.text(ctx, t.desc, 12f, Models.INK_3, false);
-            LayoutParams dlp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            dlp.topMargin = UiKit.dp(ctx, 8);
-            card.addView(desc, dlp);
-
-            View sep = UiKit.divider(ctx);
-            LayoutParams slp = new LayoutParams(LayoutParams.MATCH_PARENT, Math.max(1, UiKit.dp(ctx, 1)));
-            slp.topMargin = UiKit.dp(ctx, 10);
-            slp.bottomMargin = UiKit.dp(ctx, 8);
-            card.addView(sep, slp);
-
-            card.addView(UiKit.text(ctx, t.chainFor(idt), 11.5f, Models.INK_2, false));
-
-            LayoutParams clp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            if (idx++ > 0) clp.topMargin = UiKit.dp(ctx, 10);
-            typeGrid.addView(card, clp);
         }
     }
 }

@@ -541,6 +541,7 @@ public final class Models {
         public String actedAt = "";
         public String state = "TODO"; // DONE | ACTIVE | RETURN | REJECT | TODO
         public String comment = "";
+        public String signatureImage = "";
         public int stayHours = 0;
 
         public TimelineNode(String nodeCode, String nodeName, String assigneeName, String actedAt, String state, String comment) {
@@ -584,6 +585,8 @@ public final class Models {
         public List<InvoiceItem> invoices = new ArrayList<>();
         public List<TimelineNode> timeline = new ArrayList<>();
         public String lastReturnComment = "";
+        public String applicantSignature = "";
+        public JSONArray approvalSignatures = new JSONArray();
 
         public JSONObject toExtraJson() {
             JSONObject o = new JSONObject();
@@ -600,6 +603,8 @@ public final class Models {
                 o.put("payeeAccount", payeeAccount);
                 o.put("payeeAccountMasked", payeeAccountMasked);
                 o.put("lastReturnComment", lastReturnComment);
+                o.put("applicantSignature", applicantSignature == null ? "" : applicantSignature);
+                o.put("approvalSignatures", approvalSignatures == null ? new JSONArray() : approvalSignatures);
                 JSONArray pa = new JSONArray();
                 for (PersonItem p : persons) pa.put(p.toJson());
                 o.put("persons", pa);

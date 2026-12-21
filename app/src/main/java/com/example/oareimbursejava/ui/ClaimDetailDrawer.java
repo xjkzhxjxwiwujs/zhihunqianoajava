@@ -1,6 +1,7 @@
 package com.example.oareimbursejava.ui;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.util.TypedValue;
@@ -9,6 +10,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -23,6 +25,8 @@ import com.example.oareimbursejava.model.Models.InvoiceItem;
 import com.example.oareimbursejava.model.Models.LegItem;
 import com.example.oareimbursejava.model.Models.PersonItem;
 import com.example.oareimbursejava.model.Models.TimelineNode;
+import com.example.oareimbursejava.sign.SignatureCodec;
+import com.example.oareimbursejava.sign.SignaturePad;
 
 import java.io.File;
 
@@ -32,6 +36,10 @@ public class ClaimDetailDrawer extends FrameLayout {
     private final LinearLayout drawerPanel;
     private Long openClaimId;
     private Long openTodoId;
+    private ScrollView detailScroll;
+    private EditText opinionEt;
+    private SignaturePad approvePad;
+    private String pendingApproveSign = "";
 
     public ClaimDetailDrawer(Context ctx, Host host) {
         super(ctx);
@@ -90,10 +98,20 @@ public class ClaimDetailDrawer extends FrameLayout {
             close();
             return;
         }
+        boolean stayOpen = isOpen() && openTodoId != null && openTodoId == todoId;
+        int scrollY = stayOpen && detailScroll != null ? detailScroll.getScrollY() : 0;
+        String opinion = stayOpen && opinionEt != null ? opinionEt.getText().toString() : "";
+        pendingApproveSign = stayOpen && approvePad != null && approvePad.hasSignature() ? approvePad.exportPngBase64() : "";
         openTodoId = todoId;
         openClaimId = row.id;
         render(host.store().buildDetail(row), todoId);
-        reveal();
+        pendingApproveSign = "";
+        if (stayOpen) {
+            if (opinionEt != null && !opinion.isEmpty()) opinionEt.setText(opinion);
+            if (detailScroll != null) detailScroll.post(() -> detailScroll.scrollTo(0, scrollY));
+        } else {
+            reveal();
+        }
     }
 
     private void reveal() {
@@ -105,6 +123,9 @@ public class ClaimDetailDrawer extends FrameLayout {
         Context ctx = getContext();
         AppStore st = host.store();
         drawerPanel.removeAllViews();
+        detailScroll = null;
+        opinionEt = null;
+        approvePad = null;
 
         ClaimRow form = d.form;
         boolean isApply = "TRAVEL_APPLY".equals(form.claimType);
@@ -138,6 +159,7 @@ public class ClaimDetailDrawer extends FrameLayout {
         drawerPanel.addView(UiKit.divider(ctx));
 
         ScrollView sv = new ScrollView(ctx);
+        detailScroll = sv;
         LinearLayout body = new LinearLayout(ctx);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(UiKit.dp(ctx, 18), UiKit.dp(ctx, 16), UiKit.dp(ctx, 18), UiKit.dp(ctx, 20));
@@ -163,6 +185,7 @@ public class ClaimDetailDrawer extends FrameLayout {
         addKv(body, ctx, "申请人", d.applicantName);
         addKv(body, ctx, "状态", statusInfo.label);
         addKv(body, ctx, "提交时间", Models.fmtTime(form.createdAt));
+        addSignaturePreview(body, ctx, "申请人签名", d.applicantSignature);
         if (isApply) {
             addKv(body, ctx, "关联项目", d.projectCode + " " + d.projectName);
             addKv(body, ctx, "出差事由", form.reason);
@@ -290,6 +313,16 @@ public class ClaimDetailDrawer extends FrameLayout {
             body.addView(timelineRow(ctx, n, i < d.timeline.size() - 1));
         }
 
+        if (canDecide) {
+            body.addView(sectionTitle(ctx, "审批签名"));
+            TextView signTip = UiKit.text(ctx, "确认通过前，请在下方完成本次审批签名。", 12f, Models.INK_3, false);
+            body.addView(signTip);
+            approvePad = new SignaturePad(ctx, pendingApproveSign);
+            LinearLayout.LayoutParams padLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            padLp.topMargin = UiKit.dp(ctx, 8);
+            body.addView(approvePad, padLp);
+        }
+
         sv.addView(body);
         drawerPanel.addView(sv, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -300,7 +333,7 @@ public class ClaimDetailDrawer extends FrameLayout {
             opBox.setBackgroundColor(Models.SUBTLE);
             opBox.setPadding(UiKit.dp(ctx, 16), UiKit.dp(ctx, 12), UiKit.dp(ctx, 16), UiKit.dp(ctx, 14));
 
-            EditText opinionEt = new EditText(ctx);
+            opinionEt = new EditText(ctx);
             opinionEt.setHint("审批意见（退回 / 驳回必填）");
             opinionEt.setHintTextColor(Models.INK_3);
             opinionEt.setTextColor(Models.INK);
@@ -329,7 +362,8 @@ public class ClaimDetailDrawer extends FrameLayout {
             TextView pass = UiKit.btnPrimary(ctx, "✓ 通过", false);
             LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1.2f);
             plp.leftMargin = UiKit.dp(ctx, 8);
-            pass.setOnClickListener(v -> doDecide(todoId, "pass", opinionEt.getText().toString()));
+            pass.setOnClickListener(v -> doDecide(todoId, "pass", opinionEt.getText().toString(),
+                    approvePad != null && approvePad.hasSignature() ? approvePad.exportPngBase64() : ""));
             btns.addView(pass, plp);
             opBox.addView(btns, blp);
 
@@ -385,12 +419,37 @@ public class ClaimDetailDrawer extends FrameLayout {
     }
 
     private void doDecide(long todoId, String action, String comment) {
-        AppStore.DecideResult res = host.store().decide(todoId, action, comment);
+        doDecide(todoId, action, comment, "");
+    }
+
+    private void doDecide(long todoId, String action, String comment, String signaturePng) {
+        AppStore.DecideResult res = host.store().decide(todoId, action, comment, signaturePng);
         host.toast(res.message, !res.ok);
         if (!res.ok) return;
         close();
         host.refreshChrome();
         host.go(host.store().page);
+    }
+
+    private void addSignaturePreview(LinearLayout parent, Context ctx, String title, String image) {
+        parent.addView(sectionTitle(ctx, title));
+        if (!SignatureCodec.hasImage(image)) {
+            parent.addView(UiKit.text(ctx, "尚未留存签名", 12.5f, Models.INK_3, false));
+            return;
+        }
+        ImageView view = signatureImage(ctx, image, 96);
+        parent.addView(view, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, UiKit.dp(ctx, 96)));
+    }
+
+    private ImageView signatureImage(Context ctx, String image, int heightDp) {
+        ImageView view = new ImageView(ctx);
+        view.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        view.setBackground(UiKit.roundBg(ctx, Models.SUBTLE, Models.LINE, 1f, 8f));
+        view.setPadding(UiKit.dp(ctx, 8), UiKit.dp(ctx, 6), UiKit.dp(ctx, 8), UiKit.dp(ctx, 6));
+        Bitmap bitmap = SignatureCodec.fromBase64(image);
+        if (bitmap != null) view.setImageBitmap(bitmap);
+        view.setContentDescription("签名");
+        return view;
     }
 
     private TextView sectionTitle(Context ctx, String title) {
@@ -469,6 +528,12 @@ public class ClaimDetailDrawer extends FrameLayout {
         body.addView(UiKit.text(ctx, n.nodeName, 12.5f, Models.INK, true));
         String sub = n.assigneeName + (!n.actedAt.isEmpty() ? " · " + Models.fmtTime(n.actedAt) : ("TODO".equals(st) ? " · 等待中" : ""));
         body.addView(UiKit.text(ctx, sub, 11.5f, Models.INK_3, false));
+        if (SignatureCodec.hasImage(n.signatureImage)) {
+            ImageView sign = signatureImage(body.getContext(), n.signatureImage, 72);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, UiKit.dp(body.getContext(), 72));
+            slp.topMargin = UiKit.dp(body.getContext(), 6);
+            body.addView(sign, slp);
+        }
         if (n.comment != null && !n.comment.isEmpty()) {
             int opBg = "REJECT".equals(st) ? Models.RED_L : "RETURN".equals(st) ? Models.ORANGE_L : Models.MUTED;
             int opFg = "REJECT".equals(st) ? Models.RED : "RETURN".equals(st) ? 0xFF8A6510 : Models.INK_2;
