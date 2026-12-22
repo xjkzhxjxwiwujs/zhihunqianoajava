@@ -1,0 +1,29 @@
+# ---------- Gradle ----------
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# ---------- 本机配置（换机器后 Android Studio 会自动重新生成，不要提交） ----------
+local.properties
+
+# ---------- Android Studio ----------
+*.iml
+.idea/workspace.xml
+.idea/caches/
+.idea/libraries/
+.idea/modules.xml
+.idea/navEditor.xml
+.idea/assetWizardSettings.xml
+captures/
+
+# ---------- NDK ----------
+.externalNativeBuild/
+.cxx/
+
+# ---------- 产物 ----------
+*.apk
+*.aab
+
+# ---------- 系统 ----------
+.DS_Store
+Thumbs.db

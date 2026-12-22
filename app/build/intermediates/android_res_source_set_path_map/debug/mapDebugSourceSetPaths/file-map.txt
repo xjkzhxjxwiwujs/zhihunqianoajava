@@ -1,8 +1,0 @@
-com.example.oareimbursejava.app-pngs-0 E:\CodeWork\androidkaifa\oa-reimburse-java\app\build\generated\res\pngs\debug
-com.example.oareimbursejava.app-updated_navigation_xml-1 E:\CodeWork\androidkaifa\oa-reimburse-java\app\build\generated\updated_navigation_xml\debug
-com.example.oareimbursejava.app-packageDebugResources-2 E:\CodeWork\androidkaifa\oa-reimburse-java\app\build\intermediates\incremental\debug\packageDebugResources\merged.dir
-com.example.oareimbursejava.app-packageDebugResources-3 E:\CodeWork\androidkaifa\oa-reimburse-java\app\build\intermediates\incremental\debug\packageDebugResources\stripped.dir
-com.example.oareimbursejava.app-debug-4 E:\CodeWork\androidkaifa\oa-reimburse-java\app\build\intermediates\merged_res\debug\mergeDebugResources
-com.example.oareimbursejava.app-debug-5 E:\CodeWork\androidkaifa\oa-reimburse-java\app\src\debug\res
-com.example.oareimbursejava.app-main-6 E:\CodeWork\androidkaifa\oa-reimburse-java\app\src\main\res
-gradleHome-0 E:\CodeWork\.gradle
