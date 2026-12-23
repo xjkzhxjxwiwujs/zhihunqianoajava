@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" contentScriptType="application/ecmascript" contentStyleType="text/css" height="1109px" preserveAspectRatio="none" style="width:1530px;height:1109px;" version="1.1" viewBox="0 0 1530 1109" width="1530px" zoomAndPan="magnify"><defs/><g><text fill="#000000" font-family="Microsoft YaHei" font-size="18" font-weight="bold" lengthAdjust="spacing" textLength="126" x="695.745" y="19.0459">财务人员用例图</text><!--MD5=[2c8c62b0f179c2913528bc03d35bff9f]
+cluster 智汇签--><rect fill="#FFFFFF" height="866" style="stroke:#000000;stroke-width:1.5;" width="1517.49" x="7" y="30.7568"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" font-weight="bold" lengthAdjust="spacing" textLength="39" x="746.245" y="46.5122">智汇签</text><!--MD5=[ed756bf8c0d781a19dd2f9cd971fe5be]
+cluster P4--><rect fill="#FFFFFF" height="199" style="stroke:#000000;stroke-width:1.5;" width="861.44" x="639.05" y="470.7568"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" font-weight="bold" lengthAdjust="spacing" textLength="91" x="1024.27" y="486.5122">财务复核与台账</text><!--MD5=[c6ffcf4d3b405419d09df7141ae36a57]
+cluster P3--><rect fill="#FFFFFF" height="159" style="stroke:#000000;stroke-width:1.5;" width="857.71" x="403.74" y="74.7568"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" font-weight="bold" lengthAdjust="spacing" textLength="65" x="800.095" y="90.5122">查询与留痕</text><!--MD5=[c21fdba60f12d94b2fa6e6bbd805160f]
+cluster P2--><rect fill="#FFFFFF" height="189" style="stroke:#000000;stroke-width:1.5;" width="1212.81" x="31" y="257.7568"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" font-weight="bold" lengthAdjust="spacing" textLength="52" x="611.405" y="273.5122">本人填报</text><!--MD5=[09c7fee59aeaa7f351d3f41315b9ec07]
+cluster P1--><rect fill="#FFFFFF" height="179" style="stroke:#000000;stroke-width:1.5;" width="614.56" x="403.74" y="693.7568"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" font-weight="bold" lengthAdjust="spacing" textLength="65" x="678.52" y="709.5122">登录与公共</text><ellipse cx="713.6424" cy="558.7521" fill="#FFFFFF" rx="58.5824" ry="15.3853" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="65" x="678.1424" y="562.8798">通过并签名</text><ellipse cx="1178.938" cy="525.7604" fill="#FFFFFF" rx="66.518" ry="15.7036" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="78" x="1136.938" y="529.8881">复核财务节点</text><ellipse cx="1417.968" cy="534.7604" fill="#FFFFFF" rx="66.518" ry="15.7036" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="78" x="1375.968" y="538.8881">确认发票占用</text><ellipse cx="953.4324" cy="638.7521" fill="#FFFFFF" rx="58.5824" ry="15.3853" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="65" x="917.9324" y="642.8798">退回或驳回</text><ellipse cx="953.428" cy="591.7604" fill="#FFFFFF" rx="66.518" ry="15.7036" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="78" x="911.428" y="595.8881">进入审批中心</text><ellipse cx="1178.938" cy="590.7604" fill="#FFFFFF" rx="66.518" ry="15.7036" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="78" x="1136.938" y="594.8881">填写审批意见</text><ellipse cx="1178.938" cy="637.7604" fill="#FFFFFF" rx="66.518" ry="15.7036" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="78" x="1136.938" y="641.8881">查看财务看板</text><ellipse cx="1417.968" cy="637.7604" fill="#FFFFFF" rx="66.518" ry="15.7036" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="78" x="1375.968" y="641.8881">查询全部单据</text><ellipse cx="1417.9666" cy="590.7558" fill="#FFFFFF" rx="48.8766" ry="15.299" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="52" x="1388.9666" y="594.8835">导出台账</text><ellipse cx="478.3224" cy="162.7521" fill="#FFFFFF" rx="58.5824" ry="15.3853" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="65" x="442.8224" y="166.8798">导出报销单</text><ellipse cx="953.428" cy="200.7604" fill="#FFFFFF" rx="66.518" ry="15.7036" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="78" x="911.428" y="204.8881">查看我的单据</text><ellipse cx="1178.938" cy="194.7604" fill="#FFFFFF" rx="66.518" ry="15.7036" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="78" x="1136.938" y="198.8881">查看审批进度</text><ellipse cx="713.6397" cy="198.7568" fill="#FFFFFF" rx="80.7997" ry="18.5599" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="117" x="652.1397" y="202.8845">修改并重提退回单据</text><ellipse cx="117.9911" cy="375.7551" fill="#FFFFFF" rx="70.9911" ry="16.5982" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="91" x="69.4911" y="379.8827">上传并填写票据</text><ellipse cx="713.6366" cy="369.7558" fill="#FFFFFF" rx="48.8766" ry="15.299" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="52" x="684.6366" y="373.8835">发起报销</text><ellipse cx="953.428" cy="314.7604" fill="#FFFFFF" rx="66.518" ry="15.7036" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="78" x="911.428" y="318.8881">选择报销类型</text><ellipse cx="266.8566" cy="375.7558" fill="#FFFFFF" rx="48.8766" ry="15.299" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="52" x="237.8566" y="379.8835">保存草稿</text><ellipse cx="953.4311" cy="362.7551" fill="#FFFFFF" rx="70.9911" ry="16.5982" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="91" x="904.9311" y="366.8827">填写信息并签名</text><ellipse cx="478.318" cy="378.7604" fill="#FFFFFF" rx="66.518" ry="15.7036" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="78" x="436.318" y="382.8881">关联出差申请</text><ellipse cx="1178.9366" cy="362.7558" fill="#FFFFFF" rx="48.8766" ry="15.299" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="52" x="1149.9366" y="366.8835">提交单据</text><ellipse cx="478.3224" cy="817.7521" fill="#FFFFFF" rx="58.5824" ry="15.3853" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="65" x="442.8224" y="821.8798">查看工作台</text><ellipse cx="478.3166" cy="770.7558" fill="#FFFFFF" rx="48.8766" ry="15.299" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="52" x="449.3166" y="774.8835">登录系统</text><ellipse cx="713.6424" cy="744.7521" fill="#FFFFFF" rx="58.5824" ry="15.3853" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="65" x="678.1424" y="748.8798">校验验证码</text><ellipse cx="713.6366" cy="791.7558" fill="#FFFFFF" rx="48.8766" ry="15.299" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="52" x="684.6366" y="795.8835">查看通知</text><ellipse cx="713.6411" cy="839.7551" fill="#FFFFFF" rx="70.9911" ry="16.5982" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="91" x="665.1411" y="843.8827">查看帮助与引导</text><ellipse cx="953.4266" cy="839.7558" fill="#FFFFFF" rx="48.8766" ry="15.299" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="52" x="924.4266" y="843.8835">退出登录</text><!--MD5=[94d18f957ce29cef1ffc3298eb446c58]
+entity Finance--><ellipse cx="266.86" cy="935.6768" fill="#FFFFFF" rx="8" ry="8" style="stroke:#000000;stroke-width:1.5;"/><path d="M266.86,943.6768 L266.86,970.6768 M253.86,951.6768 L279.86,951.6768 M266.86,970.6768 L253.86,985.6768 M266.86,970.6768 L279.86,985.6768 " fill="none" style="stroke:#000000;stroke-width:1.5;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="52" x="240.86" y="1001.9322">财务人员</text><!--MD5=[d4ba9417879d95506509d2ff7508b665]
+link Pass to Review--><!--MD5=[d4ba9417879d95506509d2ff7508b665]
+link Pass to Review--><path d="M759.7,548.9468 C831.28,534.4768 975.45,509.8168 1098.42,516.7568 C1103.2,517.0268 1108.13,517.3868 1113.09,517.8068 " fill="none" id="Pass-to-Review" style="stroke:#000000;stroke-width:1.0;stroke-dasharray:7.0,7.0;"/><polygon fill="#000000" points="1117.87,518.2368,1109.2604,513.4541,1112.8897,517.7932,1108.5506,521.4225,1117.87,518.2368" style="stroke:#000000;stroke-width:1.0;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="56" x="925.43" y="511.8222">«extend»</text><!--MD5=[a6f1743b24ad7a20f960f8a6d2c2cf06]
+link Review to Occupy--><!--MD5=[a6f1743b24ad7a20f960f8a6d2c2cf06]
+link Review to Occupy--><path d="M1245.02,528.2268 C1276.24,529.4068 1313.72,530.8368 1345.71,532.0468 " fill="none" id="Review-to-Occupy" style="stroke:#000000;stroke-width:1.0;stroke-dasharray:7.0,7.0;"/><polygon fill="#000000" points="1350.52,532.2268,1341.6751,527.8946,1345.5235,532.0407,1341.3773,535.8891,1350.52,532.2268" style="stroke:#000000;stroke-width:1.0;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="58" x="1278.45" y="525.4722">«include»</text><!--MD5=[ee5c5c4ac3ada933331fce753ec07857]
+link Reject to ApproveCenter--><!--MD5=[14607c1fc0e432a21e2b53ef88a429a5]
+link ApproveCenter to Comment--><!--MD5=[54d766675a1cae2f6febc5adbaf5b24e]
+link Board to Query--><!--MD5=[54d766675a1cae2f6febc5adbaf5b24e]
+link Board to Query--><path d="M1245.65,637.7568 C1276.48,637.7568 1313.29,637.7568 1344.89,637.7568 " fill="none" id="Board-to-Query" style="stroke:#000000;stroke-width:1.0;stroke-dasharray:7.0,7.0;"/><polygon fill="#000000" points="1349.62,637.7568,1340.62,633.7568,1344.62,637.7568,1340.62,641.7568,1349.62,637.7568" style="stroke:#000000;stroke-width:1.0;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="58" x="1278.45" y="633.5122">«include»</text><!--MD5=[5fd4201db941ff533279e99051d33259]
+link Query to Export--><!--MD5=[0c985a35208c4b8cd3009680d159c3ba]
+link Pass to Reject--><!--MD5=[44329d3dc548d70d02c4352ad49051e3]
+link Reject to Board--><!--MD5=[a4cc37ebf390e5b74514fbf6f57e6f0a]
+link Pdf to Mine--><!--MD5=[a4cc37ebf390e5b74514fbf6f57e6f0a]
+link Pdf to Mine--><path d="M531.03,155.6868 C606.58,147.0868 750.9,137.1968 868.43,167.7568 C884.36,171.8968 901.36,178.1968 915.87,184.1868 " fill="none" id="Pdf-to-Mine" style="stroke:#000000;stroke-width:1.0;stroke-dasharray:7.0,7.0;"/><polygon fill="#000000" points="920.12,185.9668,913.3586,178.8056,915.5067,184.0387,910.2736,186.1868,920.12,185.9668" style="stroke:#000000;stroke-width:1.0;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="56" x="685.64" y="142.7822">«extend»</text><!--MD5=[dad98b16d1f4a1569d6d9c5e2498b745]
+link Mine to Progress--><!--MD5=[dad98b16d1f4a1569d6d9c5e2498b745]
+link Mine to Progress--><path d="M1019.98,198.9968 C1047.04,198.2668 1078.49,197.4268 1106.17,196.6768 " fill="none" id="Mine-to-Progress" style="stroke:#000000;stroke-width:1.0;stroke-dasharray:7.0,7.0;"/><polygon fill="#000000" points="1110.87,196.5568,1101.7702,192.7895,1105.8717,196.6854,1101.9758,200.7869,1110.87,196.5568" style="stroke:#000000;stroke-width:1.0;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="58" x="1039.42" y="192.7922">«include»</text><!--MD5=[981c0162a7866010e2c148cc09d6483b]
+link Pdf to Resubmit--><!--MD5=[3174e584de2add06a59d3efca539a91b]
+link Invoice to Create--><!--MD5=[3174e584de2add06a59d3efca539a91b]
+link Invoice to Create--><path d="M164.97,388.5068 C181.54,392.5568 200.48,396.5468 217.98,398.7568 C362.12,416.9268 400.24,416.8368 544.84,402.7568 C587.26,398.6268 634.87,388.7468 668.51,380.8668 " fill="none" id="Invoice-to-Create" style="stroke:#000000;stroke-width:1.0;stroke-dasharray:7.0,7.0;"/><polygon fill="#000000" points="673.15,379.7668,663.4743,377.9282,668.2822,380.9088,665.3015,385.7167,673.15,379.7668" style="stroke:#000000;stroke-width:1.0;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="56" x="330.74" y="406.5422">«extend»</text><!--MD5=[08e40bee125d32aa3c45a32c41d2fc53]
+link Create to Type--><!--MD5=[08e40bee125d32aa3c45a32c41d2fc53]
+link Create to Type--><path d="M759.49,363.9268 C790.4,359.4168 832.27,352.3168 868.43,342.7568 C874.82,341.0668 876.18,339.8968 882.43,337.7568 C890.24,335.0768 898.57,332.2868 906.64,329.6168 " fill="none" id="Create-to-Type" style="stroke:#000000;stroke-width:1.0;stroke-dasharray:7.0,7.0;"/><polygon fill="#000000" points="911.32,328.0668,901.5213,327.0738,906.5695,329.6265,904.0168,334.6746,911.32,328.0668" style="stroke:#000000;stroke-width:1.0;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="58" x="809.43" y="338.5122">«include»</text><!--MD5=[a58a0e8b0e5ba0adb9f45e0da59cd713]
+link Draft to Fill--><!--MD5=[2b6778044ba723725222f2c878dd3abb]
+link Fill to Submit--><!--MD5=[e17ae776e2646bc42d0742fc03d64561]
+link Invoice to Draft--><!--MD5=[f7e5a76c6b4f559ff835514f79b8f619]
+link Draft to Link--><!--MD5=[e934520bc7268c858fb54a73b998eb0c]
+link Create to Fill--><!--MD5=[e934520bc7268c858fb54a73b998eb0c]
+link Create to Fill--><path d="M750.45,380.1868 C781.67,387.9068 828.13,396.0768 868.43,389.7568 C882.21,387.5968 896.82,383.5568 909.91,379.2468 " fill="none" id="Create-to-Fill" style="stroke:#000000;stroke-width:1.0;stroke-dasharray:7.0,7.0;"/><polygon fill="#000000" points="914.38,377.7368,904.5761,376.797,909.638,379.3223,907.1128,384.3842,914.38,377.7368" style="stroke:#000000;stroke-width:1.0;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="58" x="809.43" y="385.5122">«include»</text><!--MD5=[ef772d011f13421b3a68fe44a71a94c8]
+link Type to Submit--><!--MD5=[80cd9897f5fe7f59700acc3116083782]
+link Dash to Login--><!--MD5=[54561d1769b66ec1b0b258b475eee030]
+link Login to Captcha--><!--MD5=[54561d1769b66ec1b0b258b475eee030]
+link Login to Captcha--><path d="M524.86,765.6768 C561.36,761.6068 612.89,755.8668 652.74,751.4268 " fill="none" id="Login-to-Captcha" style="stroke:#000000;stroke-width:1.0;stroke-dasharray:7.0,7.0;"/><polygon fill="#000000" points="657.53,750.8968,648.1405,747.9241,652.5611,751.4537,649.0315,755.8743,657.53,750.8968" style="stroke:#000000;stroke-width:1.0;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="58" x="559.84" y="751.1822">«include»</text><!--MD5=[5b6ce2248dc05923f24849d106021f64]
+link Notice to Help--><!--MD5=[ed156b2352ffdbc6903e7b73ca9fcda1]
+link Help to Logout--><!--MD5=[a08b9d52598a130a31dcc293751bb177]
+link Dash to Notice--><!--MD5=[19a7653fd70ab510512cbd7a5a83fdca]
+link Login to Help--><!--MD5=[404f75b6e850c70c91110806e3eb9d36]
+link Captcha to Logout--><!--MD5=[70126e62833cc7f66b3bfa899516a452]
+link Login to Create--><!--MD5=[c63b2b26a2f15f2b3aa214ef0e624532]
+link Create to Mine--><!--MD5=[1c755a4e50041813e136dc271efb428b]
+link Mine to Review--><!--MD5=[f4ceaaa9f1047c828b8ee997963bf5db]
+link Finance to Login--><path d="M285.56,925.7968 C305.85,885.2068 343.22,824.2668 395.74,794.7568 C408.22,787.7368 422.96,782.5968 436.45,778.9068 " fill="none" id="Finance-Login" style="stroke:#000000;stroke-width:1.0;"/><!--MD5=[bc567651afb07b3fc19eb4f9ac653e3f]
+link Finance to Dash--><path d="M292.46,925.7068 C302.67,911.4368 315.47,896.1068 329.74,884.7568 C362.54,858.6468 407.15,840.2268 438.71,829.3968 " fill="none" id="Finance-Dash" style="stroke:#000000;stroke-width:1.0;"/><!--MD5=[69cfca28d78080d8b6c1e73b64de63d7]
+link Finance to Notice--><path d="M293.15,965.5668 C365.95,964.4768 573.65,957.2568 618.84,910.7568 C648.81,879.9068 602.97,847.3368 631.05,814.7568 C639.89,804.4968 652.91,798.6468 665.97,795.3468 " fill="none" id="Finance-Notice" style="stroke:#000000;stroke-width:1.0;"/><!--MD5=[cff4c1c603ae113bc44c9bdd080aa6e0]
+link Finance to Help--><path d="M293.3,970.5168 C353.49,980.4868 507.84,998.4668 618.84,944.7568 C658.66,925.4768 689.06,880.9768 703.45,856.5468 " fill="none" id="Finance-Help" style="stroke:#000000;stroke-width:1.0;"/><!--MD5=[3deb3d1af151cfb36042146921c68947]
+link Finance to Logout--><path d="M287.7,1005.4668 C297.9,1021.3668 311.97,1037.9668 329.74,1046.7568 C383.39,1073.2868 818.79,1080.1868 868.43,1046.7568 C934.7,1002.1268 948.71,895.2868 951.65,855.2468 " fill="none" id="Finance-Logout" style="stroke:#000000;stroke-width:1.0;"/><!--MD5=[496ad88f10a8521cfed0cbdd83d48665]
+link Finance to Create--><path d="M293.36,959.5868 C372.37,940.3468 608.42,881.9768 618.84,868.7568 C644.55,836.0868 618.55,534.4068 631.05,494.7568 C645.08,450.2668 679.71,406.5368 699.04,384.4968 " fill="none" id="Finance-Create" style="stroke:#000000;stroke-width:1.0;"/><!--MD5=[f637537af2fcee223ab65200fb3f50b4]
+link Finance to Mine--><path d="M293.07,975.2668 C304.14,978.9768 317.41,982.8068 329.74,984.7568 C358.71,989.3268 366.4,985.5268 395.74,985.7568 C580.4,987.1568 688.58,1020.0768 794.43,868.7568 C904.59,711.2868 843.64,633.3168 868.43,442.7568 C873.07,407.1368 868.46,314.8368 882.43,281.7568 C893.72,255.0468 917.24,230.8068 933.89,215.9468 " fill="none" id="Finance-Mine" style="stroke:#000000;stroke-width:1.0;"/><!--MD5=[752290a5045bc28e56fcc86f3678d9e7]
+link Finance to ApproveCenter--><path d="M293.33,991.0468 C303.73,999.6768 316.44,1008.2768 329.74,1012.7568 C386.46,1031.8568 825.37,1054.3268 868.43,1012.7568 C900.19,982.0968 856.15,651.2168 882.43,615.7568 C887.02,609.5668 893.31,604.9568 900.24,601.5268 " fill="none" id="Finance-ApproveCenter" style="stroke:#000000;stroke-width:1.0;"/><!--MD5=[f30429242c0b6250b2221e70d3cd0338]
+link Finance to Board--><path d="M284.54,1005.3668 C294.83,1025.3068 309.89,1048.2668 329.74,1062.7568 C384.53,1102.7568 409.47,1101.7568 477.32,1101.7568 C477.32,1101.7568 477.32,1101.7568 954.43,1101.7568 C1157.84,1101.7568 1176.23,735.3168 1177.8,653.7268 " fill="none" id="Finance-Board" style="stroke:#000000;stroke-width:1.0;"/><!--MD5=[617d7fe86b4ea5d76bde0a1cad2fa118]
+link Create to Submit--><path d="M749.57,380.5368 C767.11,385.6668 788.76,391.5868 808.43,395.7568 C903.28,415.8668 930.31,420.3968 1026.3,406.7568 C1066.37,401.0568 1110.67,387.2968 1140.98,376.6668 " fill="none" id="Create-to-Submit" style="stroke:#000000;stroke-width:1.0;stroke-dasharray:7.0,7.0;"/><polygon fill="#000000" points="1145.42,375.0868,1135.6007,374.3243,1140.7074,376.7577,1138.274,381.8644,1145.42,375.0868" style="stroke:#000000;stroke-width:1.0;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="58" x="924.43" y="402.5122">«include»</text><!--MD5=[cc8cfc80960272ce89de0620efb1cd05]
+link Draft to Create--><path d="M308.85,367.5368 C333.84,362.9068 366.5,357.4968 395.74,354.7568 C494.47,345.4768 520.16,340.8568 618.84,350.7568 C635.18,352.3968 652.89,355.5968 668.48,358.9168 " fill="none" id="Draft-to-Create" style="stroke:#000000;stroke-width:1.0;stroke-dasharray:7.0,7.0;"/><polygon fill="#000000" points="673.08,359.9268,665.1295,354.114,668.1931,358.8694,663.4376,361.933,673.08,359.9268" style="stroke:#000000;stroke-width:1.0;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="56" x="450.32" y="340.9722">«extend»</text><!--MD5=[d59492a3c4aa91cfc95d23626f19b882]
+link Link to Create--><path d="M544.31,376.2468 C580.23,374.8568 624.35,373.1568 658.4,371.8468 " fill="none" id="Link-to-Create" style="stroke:#000000;stroke-width:1.0;stroke-dasharray:7.0,7.0;"/><polygon fill="#000000" points="663.13,371.6668,653.9773,368.0297,658.134,371.8667,654.2971,376.0234,663.13,371.6668" style="stroke:#000000;stroke-width:1.0;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="56" x="560.84" y="369.2022">«extend»</text><!--MD5=[3fd78656616b73d97885cc25aa9657ee]
+link Resubmit to Mine--><path d="M794.81,199.4268 C822.52,199.6568 853.38,199.9168 880.4,200.1468 " fill="none" id="Resubmit-to-Mine" style="stroke:#000000;stroke-width:1.0;stroke-dasharray:7.0,7.0;"/><polygon fill="#000000" points="885.3,200.1868,876.3346,196.1098,880.3002,200.144,876.266,204.1095,885.3,200.1868" style="stroke:#000000;stroke-width:1.0;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="56" x="810.43" y="195.3322">«extend»</text><!--MD5=[751a6edc264c1f770789a44a4ea26e52]
+link ApproveCenter to Review--><path d="M992.33,578.6168 C1006.71,573.7668 1023.26,568.3368 1038.42,563.7568 C1067.34,555.0068 1099.9,546.0768 1126.29,539.0868 " fill="none" id="ApproveCenter-to-Review" style="stroke:#000000;stroke-width:1.0;stroke-dasharray:7.0,7.0;"/><polygon fill="#000000" points="1131.05,537.8268,1121.3293,536.2433,1126.2139,539.0965,1123.3607,543.9811,1131.05,537.8268" style="stroke:#000000;stroke-width:1.0;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="58" x="1039.42" y="543.0922">«include»</text><!--MD5=[b5c2ace779519c95bacbfb6dbd01a4d6]
+link Reject to Review--><path d="M998.05,628.4168 C1007.74,625.1468 1017.68,620.9868 1026.3,615.7568 C1032.78,611.8268 1031.87,607.5768 1038.42,603.7568 C1062.35,589.7768 1075.83,602.8168 1098.42,586.7568 C1107.26,580.4668 1104.55,574.2268 1112.42,566.7568 C1121.7,557.9368 1133.16,550.0068 1143.88,543.5168 " fill="none" id="Reject-to-Review" style="stroke:#000000;stroke-width:1.0;stroke-dasharray:7.0,7.0;"/><polygon fill="#000000" points="1148.11,541.0268,1138.3271,542.165,1143.8062,543.5719,1142.3993,549.051,1148.11,541.0268" style="stroke:#000000;stroke-width:1.0;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="56" x="1040.42" y="582.5122">«extend»</text><!--MD5=[79cb892f9576ec54752c13bc71d37bc9]
+link Reject to Comment--><path d="M1011.91,640.5168 C1039,639.5268 1071.26,635.6468 1098.42,624.7568 C1105.76,621.8068 1105.48,617.5568 1112.42,613.7568 C1118.08,610.6468 1124.25,607.8368 1130.45,605.3268 " fill="none" id="Reject-to-Comment" style="stroke:#000000;stroke-width:1.0;stroke-dasharray:7.0,7.0;"/><polygon fill="#000000" points="1134.74,603.6568,1124.9032,603.1704,1130.0762,605.4594,1127.7873,610.6325,1134.74,603.6568" style="stroke:#000000;stroke-width:1.0;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="58" x="1039.42" y="620.5122">«include»</text><!--MD5=[8fe665d78f8542ff1e049cfd91203bbe]
+link Board to Export--><path d="M1225.94,626.2868 C1242.17,622.4068 1260.58,618.1968 1277.45,614.7568 C1307.11,608.7168 1340.51,602.9268 1367.2,598.5568 " fill="none" id="Board-to-Export" style="stroke:#000000;stroke-width:1.0;stroke-dasharray:7.0,7.0;"/><polygon fill="#000000" points="1371.99,597.7768,1362.4654,595.2705,1367.0546,598.5779,1363.7472,603.1672,1371.99,597.7768" style="stroke:#000000;stroke-width:1.0;"/><text fill="#000000" font-family="Microsoft YaHei" font-size="13" lengthAdjust="spacing" textLength="58" x="1278.45" y="599.7822">«include»</text><!--MD5=[33494464fd0657dba3f4600c5454a7a0]
+@startuml usecase-role-finance
+left to right direction
+skinparam monochrome true
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName "Microsoft YaHei"
+skinparam defaultFontSize 13
+skinparam titleFontSize 18
+skinparam titleFontStyle bold
+skinparam nodesep 16
+skinparam ranksep 28
+skinparam packageStyle rectangle
+skinparam actor {
+  BackgroundColor white
+  BorderColor black
+  FontColor black
+}
+skinparam usecase {
+  BackgroundColor white
+  BorderColor black
+  FontColor black
+}
+skinparam package {
+  BackgroundColor white
+  BorderColor black
+  FontColor black
+  FontStyle bold
+}
+skinparam rectangle {
+  BackgroundColor white
+  BorderColor black
+  FontColor black
+}
+skinparam arrow {
+  Color black
+  FontColor black
+}
+
+title 财务人员用例图
+
+actor "财务人员" as Finance
+
+rectangle "智汇签" {
+  package "财务复核与台账" as P4 {
+    usecase "通过并签名" as Pass
+    usecase "复核财务节点" as Review
+    usecase "确认发票占用" as Occupy
+    usecase "退回或驳回" as Reject
+    usecase "进入审批中心" as ApproveCenter
+    usecase "填写审批意见" as Comment
+    usecase "查看财务看板" as Board
+    usecase "查询全部单据" as Query
+    usecase "导出台账" as Export
+    Pass -[hidden]right- Review
+    Review -[hidden]right- Occupy
+    Reject -[hidden]right- ApproveCenter
+    ApproveCenter -[hidden]right- Comment
+    Board -[hidden]right- Query
+    Query -[hidden]right- Export
+    Pass -[hidden]down- Reject
+    Reject -[hidden]down- Board
+  }
+
+  package "查询与留痕" as P3 {
+    usecase "导出报销单" as Pdf
+    usecase "查看我的单据" as Mine
+    usecase "查看审批进度" as Progress
+    usecase "修改并重提退回单据" as Resubmit
+    Pdf -[hidden]right- Mine
+    Mine -[hidden]right- Progress
+    Pdf -[hidden]down- Resubmit
+  }
+
+  package "本人填报" as P2 {
+    usecase "上传并填写票据" as Invoice
+    usecase "发起报销" as Create
+    usecase "选择报销类型" as Type
+    usecase "保存草稿" as Draft
+    usecase "填写信息并签名" as Fill
+    usecase "关联出差申请" as Link
+    usecase "提交单据" as Submit
+    Invoice -[hidden]right- Create
+    Create -[hidden]right- Type
+    Draft -[hidden]right- Fill
+    Fill -[hidden]right- Submit
+    Invoice -[hidden]down- Draft
+    Draft -[hidden]down- Link
+    Create -[hidden]down- Fill
+    Type -[hidden]down- Submit
+  }
+
+  package "登录与公共" as P1 {
+    usecase "查看工作台" as Dash
+    usecase "登录系统" as Login
+    usecase "校验验证码" as Captcha
+    usecase "查看通知" as Notice
+    usecase "查看帮助与引导" as Help
+    usecase "退出登录" as Logout
+    Dash -[hidden]right- Login
+    Login -[hidden]right- Captcha
+    Notice -[hidden]right- Help
+    Help -[hidden]right- Logout
+    Dash -[hidden]down- Notice
+    Login -[hidden]down- Help
+    Captcha -[hidden]down- Logout
+  }
+
+  Login -[hidden]down- Create
+  Create -[hidden]down- Mine
+  Mine -[hidden]down- Review
+}
+
+Finance - - Login
+Finance - - Dash
+Finance - - Notice
+Finance - - Help
+Finance - - Logout
+Finance - - Create
+Finance - - Mine
+Finance - - ApproveCenter
+Finance - - Board
+
+Login ..> Captcha : <<include>>
+Create ..> Type : <<include>>
+Create ..> Fill : <<include>>
+Create ..> Submit : <<include>>
+Draft ..> Create : <<extend>>
+Link ..> Create : <<extend>>
+Invoice ..> Create : <<extend>>
+Mine ..> Progress : <<include>>
+Pdf ..> Mine : <<extend>>
+Resubmit ..> Mine : <<extend>>
+
+ApproveCenter ..> Review : <<include>>
+Review ..> Occupy : <<include>>
+Pass ..> Review : <<extend>>
+Reject ..> Review : <<extend>>
+Reject ..> Comment : <<include>>
+Board ..> Query : <<include>>
+Board ..> Export : <<include>>
+@enduml
+
+PlantUML version 1.2021.00(Sun Jan 10 18:25:05 GMT+08:00 2021)
+(MIT source distribution)
+Java Runtime: Java(TM) SE Runtime Environment
+JVM: Java HotSpot(TM) 64-Bit Server VM
+Default Encoding: UTF-8
+Language: zh
+Country: CN
+--></g></svg>
