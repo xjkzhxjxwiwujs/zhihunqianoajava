@@ -26,6 +26,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.example.oareimbursejava.data.AppStore;
+import com.example.oareimbursejava.ocr.OcrModuleActivity;
+import com.example.oareimbursejava.ocr.QrScanActivity;
 import com.example.oareimbursejava.model.Models;
 import com.example.oareimbursejava.model.Models.DemoAccount;
 import com.example.oareimbursejava.model.Models.NotifyItem;
@@ -54,10 +56,12 @@ import java.util.Map;
 public class MainActivity extends Activity implements Host {
 
     private static final int REQUEST_PICK_FILE = 109;
+    private static final int REQUEST_QR_SCAN = 110;
 
     private AppStore appStore;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private FilePickCallback pendingFileCallback;
+    private QrScanCallback pendingQrCallback;
 
     private FrameLayout rootFrame;
     private FrameLayout loginLayer;
@@ -462,6 +466,7 @@ public class MainActivity extends Activity implements Host {
                 {"approval",  "approval_nav", "审批中心"},
                 {"finance",   "chart",     "财务看板"},
                 {"ocr-debug", "ocr",       "OCR 调试台"},
+                {"ocr-scan",  "ocr",       "票据识别"},
                 {"faq",       "help",      "帮助中心"}
         };
         for (String[] it : items) {
@@ -474,6 +479,7 @@ public class MainActivity extends Activity implements Host {
             row.setOnClickListener(v -> {
                 closeSidebar();
                 if ("create".equals(pageKey)) startCreate(null, null);
+                else if ("ocr-scan".equals(pageKey)) openOcrLab();
                 else go(pageKey);
             });
             ImageView iv = IconFactory.iconView(this, it[1], 19, Models.INK_2);
@@ -921,6 +927,37 @@ public class MainActivity extends Activity implements Host {
                 String name = resolveDisplayName(uri);
                 cb.onPicked(uri, name);
             }
+        } else if (requestCode == REQUEST_QR_SCAN && pendingQrCallback != null) {
+            QrScanCallback cb = pendingQrCallback;
+            pendingQrCallback = null;
+            if (resultCode == RESULT_OK && data != null) {
+                cb.onResult(data.getStringExtra(QrScanActivity.EXTRA_QR_RAW), null);
+            } else if (data != null && data.getStringExtra(QrScanActivity.EXTRA_QR_ERROR) != null) {
+                cb.onResult(null, data.getStringExtra(QrScanActivity.EXTRA_QR_ERROR));
+            } else {
+                cb.onResult(null, "已取消扫码");
+            }
+        }
+    }
+
+    @Override
+    public void scanInvoiceQr(QrScanCallback callback) {
+        this.pendingQrCallback = callback;
+        Intent intent = new Intent(this, QrScanActivity.class);
+        try {
+            startActivityForResult(intent, REQUEST_QR_SCAN);
+        } catch (Exception e) {
+            pendingQrCallback = null;
+            if (callback != null) callback.onResult(null, "当前设备无法打开扫码页：" + e.getMessage());
+        }
+    }
+
+    /** 打开票据识别实验室（密钥配置 / 单张试识别 / 识别记录）。 */
+    private void openOcrLab() {
+        try {
+            startActivity(new Intent(this, OcrModuleActivity.class));
+        } catch (Exception e) {
+            toast("无法打开票据识别页：" + e.getMessage(), true);
         }
     }
 

@@ -418,7 +418,12 @@ public class DashboardPage extends LinearLayout {
             dashListLink.setOnClickListener(v -> host.go("approval"));
         } else {
             for (ClaimRow r : rows) if ("APPROVING".equals(r.status)) sideList.add(r);
-            dashListTitle.setText("进行中的报销");
+            for (ClaimRow r : st.recentCompletedForBoard()) {
+                boolean exists = false;
+                for (ClaimRow cur : sideList) if (cur.id == r.id) { exists = true; break; }
+                if (!exists) sideList.add(r);
+            }
+            dashListTitle.setText(sideList.isEmpty() ? "进行中的报销" : "我的单据进度");
             dashListLink.setText("全部单据 →");
             dashListLink.setOnClickListener(v -> host.goMine("all"));
         }

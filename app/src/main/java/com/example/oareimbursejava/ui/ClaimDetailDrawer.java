@@ -1,5 +1,6 @@
 package com.example.oareimbursejava.ui;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -271,31 +272,41 @@ public class ClaimDetailDrawer extends FrameLayout {
                     boolean occupied = !"PENDING".equals(inv.confirmStatus);
                     if (isFinNode) {
                         TextView verBtn = UiKit.btnGhost(ctx, "验真", true);
-                        verBtn.setOnClickListener(v -> host.toast("已跳过（验真开关关闭，演示模式）", false));
+                        verBtn.setOnClickListener(v -> runVerify(form.id, inv, todoId, verBtn));
                         act.addView(verBtn);
                     }
-                    TextView vTag = UiKit.tag(ctx, "已跳过", "gray");
+                    TextView vTag = verifyTag(ctx, inv);
                     LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
                     vlp.leftMargin = isFinNode ? UiKit.dp(ctx, 6) : 0;
                     act.addView(vTag, vlp);
+                    if ("FAILED".equals(inv.verifyStatus) && inv.verifyMessage != null && !inv.verifyMessage.isEmpty()) {
+                        TextView why = UiKit.text(ctx, inv.verifyMessage, 11f, Models.RED, false);
+                        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+                        wlp.leftMargin = UiKit.dp(ctx, 6);
+                        act.addView(why, wlp);
+                    }
 
                     View sp = new View(ctx);
                     act.addView(sp, new LinearLayout.LayoutParams(0, 1, 1f));
 
                     if (isFinNode) {
                         if (occupied) {
-                            act.addView(UiKit.tag(ctx, "已确认占用", "green"));
+                            act.addView(UiKit.tag(ctx, "占用：已确认", "green"));
+                            TextView undo = UiKit.btnGhost(ctx, "撤销", true);
+                            LayoutParams ulp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+                            ulp.leftMargin = UiKit.dp(ctx, 6);
+                            undo.setOnClickListener(v -> {
+                                host.toast(host.store().unconfirmInvoice(form.id, inv.id), false);
+                                if (todoId != null) openTodo(todoId);
+                            });
+                            act.addView(undo, ulp);
                         } else {
                             TextView cfBtn = UiKit.btnPrimary(ctx, "确认占用", true);
-                            cfBtn.setOnClickListener(v -> {
-                                String msg = host.store().confirmInvoice(form.id, inv.id);
-                                host.toast(msg, false);
-                                openTodo(todoId);
-                            });
+                            cfBtn.setOnClickListener(v -> tryConfirmInvoice(form.id, inv, todoId));
                             act.addView(cfBtn);
                         }
                     } else if (occupied) {
-                        act.addView(UiKit.tag(ctx, "已确认", "green"));
+                        act.addView(UiKit.tag(ctx, "占用：已确认", "green"));
                     }
                     row.addView(act, alp);
 
@@ -428,6 +439,81 @@ public class ClaimDetailDrawer extends FrameLayout {
             foot.addView(btns);
             drawerPanel.addView(foot);
         }
+    }
+
+    private void tryConfirmInvoice(long claimId, InvoiceItem inv, Long todoId) {
+        if ("FAILED".equals(inv.verifyStatus)) {
+            host.toast("这张发票验真未通过，不能确认占用", true);
+            return;
+        }
+        if ("SUCCESS".equals(inv.verifyStatus)) {
+            doConfirmOccupied(claimId, inv, todoId);
+            return;
+        }
+        new AlertDialog.Builder(getContext())
+                .setTitle("这张发票还没验真")
+                .setMessage("票号 " + (inv.invoiceNo == null || inv.invoiceNo.isEmpty() ? "—" : inv.invoiceNo)
+                        + "\n\n建议先点「验真」，由税局核验票面真伪后再确认占用。"
+                        + "\n自制演示票在税局查不到，可选「仍要占用」继续走流程。")
+                .setPositiveButton("仍要占用", (d, w) -> doConfirmOccupied(claimId, inv, todoId))
+                .setNegativeButton("去验真", null)
+                .show();
+    }
+
+    private void doConfirmOccupied(long claimId, InvoiceItem inv, Long todoId) {
+        String msg = host.store().confirmInvoice(claimId, inv.id);
+        host.toast(msg, false);
+        if (todoId != null) openTodo(todoId);
+    }
+
+    private void runVerify(long claimId, InvoiceItem inv, Long todoId, TextView btn) {
+        if (!com.example.oareimbursejava.ocr.OcrConfig.ready(getContext())) {
+            host.toast("未配置腾讯云密钥，无法验真；可在侧栏「票据识别」里配置", true);
+            return;
+        }
+        if (inv.invoiceNo == null || inv.invoiceNo.trim().isEmpty()) {
+            host.toast("这张发票没有票号，无法验真", true);
+            return;
+        }
+        if (inv.issueDate == null || inv.issueDate.trim().isEmpty()) {
+            host.toast("这张发票没有开票日期，无法验真", true);
+            return;
+        }
+        btn.setEnabled(false);
+        btn.setAlpha(0.5f);
+        host.toast("正在向税局查验…", false);
+        final Context ctx = getContext();
+        final String code = inv.invoiceCode;
+        final String number = inv.invoiceNo;
+        final String date = inv.issueDate;
+        final String check = inv.checkCode;
+        final Double pretax = com.example.oareimbursejava.ocr.TencentOcrClient.verifyAmountParam(
+                inv.amount, inv.pretaxAmount, inv.typeLabel, inv.isFullElectronic());
+        AppExecutors.io(() -> {
+            com.example.oareimbursejava.ocr.TencentOcrClient.VerifyResult r;
+            try {
+                r = com.example.oareimbursejava.ocr.TencentOcrClient.verifyInvoice(
+                        com.example.oareimbursejava.ocr.OcrConfig.secretId(ctx),
+                        com.example.oareimbursejava.ocr.OcrConfig.secretKey(ctx),
+                        code, number, date, check, pretax);
+            } catch (Exception e) {
+                r = new com.example.oareimbursejava.ocr.TencentOcrClient.VerifyResult(
+                        false, e.getMessage() == null ? "验真失败" : e.getMessage(), "", "");
+            }
+            final com.example.oareimbursejava.ocr.TencentOcrClient.VerifyResult res = r;
+            AppExecutors.main(() -> {
+                if (!isShown() && getParent() == null) return;
+                host.store().markInvoiceVerified(claimId, inv.id, res.pass, res.message);
+                host.toast(res.pass ? "验真通过：" + res.message : "验真未通过：" + res.message, !res.pass);
+                if (todoId != null) openTodo(todoId);
+            });
+        });
+    }
+
+    private TextView verifyTag(Context ctx, InvoiceItem inv) {
+        if ("SUCCESS".equals(inv.verifyStatus)) return UiKit.tag(ctx, "验真：已通过", "green");
+        if ("FAILED".equals(inv.verifyStatus)) return UiKit.tag(ctx, "验真：未通过", "red");
+        return UiKit.tag(ctx, "验真：未验真", "gray");
     }
 
     private void doDecide(long todoId, String action, String comment) {

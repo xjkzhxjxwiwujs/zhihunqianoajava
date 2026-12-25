@@ -26,3 +26,4 @@ drawable library_bg
 drawable login_campus
 string app_name
 style Theme_OaReimburse
+xml file_paths

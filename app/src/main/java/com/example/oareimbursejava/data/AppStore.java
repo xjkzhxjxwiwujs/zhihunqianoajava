@@ -3,13 +3,19 @@ package com.example.oareimbursejava.data;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.pdf.PdfDocument;
 
 import com.example.oareimbursejava.sign.SignatureCodec;
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.EncodeHintType;
+import com.google.zxing.common.BitMatrix;
+import com.google.zxing.qrcode.QRCodeWriter;
 import android.os.Environment;
 
 import com.example.oareimbursejava.model.Models;
@@ -21,6 +27,7 @@ import com.example.oareimbursejava.model.Models.ExpenseItem;
 import com.example.oareimbursejava.model.Models.InvoiceItem;
 import com.example.oareimbursejava.model.Models.LegItem;
 import com.example.oareimbursejava.model.Models.NotifyItem;
+import com.example.oareimbursejava.model.Models.OcrRecord;
 import com.example.oareimbursejava.model.Models.OcrResultRow;
 import com.example.oareimbursejava.model.Models.PersonItem;
 import com.example.oareimbursejava.model.Models.ProjectItem;
@@ -33,9 +40,11 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -54,6 +63,7 @@ public class AppStore {
     private static final String KEY_PAYEE_PREFIX = "zhx_payee_";
     private static final String KEY_TOUR_PREFIX = "zhx_tour_v1_";
     private static final String KEY_NOTIFY = "zhx_user_notices_v1";
+    private static final String KEY_OCR = "zhx_ocr_records_v1";
     private static final long BOARD_KEEP_MS = 3L * 24 * 60 * 60 * 1000;
 
     private final Context ctx;
@@ -249,6 +259,32 @@ public class AppStore {
         }
     }
 
+    /* ---------------- OCR 识别记录 ---------------- */
+
+    public void addOcrRecord(OcrRecord rec) {
+        if (rec == null) return;
+        if (rec.id <= 0) rec.id = System.currentTimeMillis();
+        if (rec.createdAt == null || rec.createdAt.isEmpty()) rec.createdAt = Models.fmtNow();
+        List<OcrRecord> list = readOcrRecords();
+        list.add(0, rec);
+        while (list.size() > 60) list.remove(list.size() - 1);
+        JSONArray arr = new JSONArray();
+        for (OcrRecord r : list) arr.put(r.toJson());
+        prefs.edit().putString(KEY_OCR, arr.toString()).apply();
+    }
+
+    public List<OcrRecord> readOcrRecords() {
+        List<OcrRecord> list = new ArrayList<>();
+        try {
+            JSONArray arr = new JSONArray(prefs.getString(KEY_OCR, "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o != null) list.add(OcrRecord.fromJson(o));
+            }
+        } catch (Exception ignored) {}
+        return list;
+    }
+
     public void saveDetailExtra(long claimId, ClaimDetail detail) {
         synchronized (storeLock) {
             JSONObject map = readDetailsMap();
@@ -261,7 +297,55 @@ public class AppStore {
 
     public JSONObject loadDetailExtra(long claimId) {
         JSONObject map = readDetailsMap();
-        return map.optJSONObject(String.valueOf(claimId));
+        JSONObject hit = map.optJSONObject(String.valueOf(claimId));
+        if (hit != null) return hit;
+        ClaimRow row = findClaimRowRaw(claimId);
+        if (row == null || row.claimNo == null || row.claimNo.isEmpty()) return null;
+        for (ClaimRow other : readShared()) {
+            if (other.id == claimId) continue;
+            if (!row.claimNo.equals(other.claimNo)) continue;
+            JSONObject sibling = map.optJSONObject(String.valueOf(other.id));
+            if (sibling != null) return sibling;
+        }
+        return null;
+    }
+
+    private ClaimRow findClaimRowRaw(long id) {
+        for (ClaimRow r : mineRows) if (r.id == id) return r;
+        for (ClaimRow r : todoRows) if (r.id == id) return r;
+        for (ClaimRow r : financeRows) if (r.id == id) return r;
+        for (ClaimRow r : readShared()) if (r.id == id) return r;
+        return null;
+    }
+
+    private boolean belongsToCurrentUser(ClaimRow r) {
+        if (r == null || user == null) return false;
+        if (user.username != null && user.username.equals(r.applicantUsername)) return true;
+        boolean noUser = r.applicantUsername == null || r.applicantUsername.trim().isEmpty();
+        return noUser && user.realName != null && user.realName.equals(r.applicantName);
+    }
+
+    private void fillApplicantIdentity(ClaimRow row) {
+        if (row == null) return;
+        if (row.applicantUsername != null && !row.applicantUsername.trim().isEmpty()) return;
+        if (row.applicantName == null || row.applicantName.isEmpty()) return;
+        for (User u : Models.MOCK_USERS.values()) {
+            if (row.applicantName.equals(u.realName)) {
+                row.applicantUsername = u.username;
+                return;
+            }
+        }
+    }
+
+    private void saveDetailForClaimNo(ClaimRow row, ClaimDetail detail) {
+        if (row == null || detail == null) return;
+        saveDetailExtra(row.id, detail);
+        if (row.claimNo == null || row.claimNo.isEmpty()) return;
+        for (ClaimRow other : readShared()) {
+            if (other.id == row.id) continue;
+            if (!row.claimNo.equals(other.claimNo)) continue;
+            saveDetailExtra(other.id, detail);
+        }
     }
 
     private void clearStoreCache() {
@@ -294,7 +378,7 @@ public class AppStore {
     }
 
     public void seedSharedData() {
-        if (!readShared().isEmpty()) return;
+        if (readShared().isEmpty()) {
         List<ClaimRow> seed = Arrays.asList(
                 seedRow(301001, "BX-2026-0921-001", "TRAVEL_CLAIM", "差旅报销", "APPROVING", "LEADER", 2346.80, "2026-09-21 09:12", "张同学", "zhang", "杭州学术年会差旅费报销（高铁+住宿+补助）", "李主任", "li", "", false),
                 seedRow(301002, "SQ-2026-0915-001", "TRAVEL_APPLY", "出差申请", "APPROVED", null, 2800.0, "2026-09-15 14:30", "张同学", "zhang", "赴南京参加产学研合作调研", "", "", "", false),
@@ -315,6 +399,8 @@ public class AppStore {
         List<ClaimRow> out = new ArrayList<>();
         for (ClaimRow r : seed) out.add(0, r);
         writeShared(out);
+        }
+        ensureInvoiceSampleClaims();
     }
 
     public void resetMockData() {
@@ -335,6 +421,7 @@ public class AppStore {
         List<ClaimRow> sharedTodos = new ArrayList<>();
         List<ClaimRow> sharedMine = new ArrayList<>();
         for (ClaimRow r : shared) {
+            fillApplicantIdentity(r);
             if (me.equals(r.currentAssigneeUsername) && "APPROVING".equals(r.status)) {
                 ClaimRow c = r.copy();
                 String idStr = String.valueOf(r.id);
@@ -342,7 +429,7 @@ public class AppStore {
                 c.todoId = Long.parseLong("9" + tail);
                 sharedTodos.add(c);
             }
-            if (me.equals(r.applicantUsername)) {
+            if (belongsToCurrentUser(r)) {
                 sharedMine.add(r.copy());
             }
         }
@@ -411,19 +498,39 @@ public class AppStore {
         mineRows = new ArrayList<>();
         Set<Long> seenMine = new HashSet<>();
         Set<String> seenMineNos = new HashSet<>();
+        Map<String, ClaimRow> sharedMineByNo = new LinkedHashMap<>();
         for (ClaimRow r : sharedMine) {
             mineRows.add(r);
             seenMine.add(r.id);
-            if (r.claimNo != null && !r.claimNo.isEmpty()) seenMineNos.add(r.claimNo);
+            if (r.claimNo != null && !r.claimNo.isEmpty()) {
+                seenMineNos.add(r.claimNo);
+                if (!sharedMineByNo.containsKey(r.claimNo)) sharedMineByNo.put(r.claimNo, r);
+            }
         }
         for (ClaimRow r : presetMine) {
             if (seenMine.contains(r.id)) continue;
-            if (r.claimNo != null && seenMineNos.contains(r.claimNo)) continue;
             ClaimRow ov = sharedById.get(r.id);
-            ClaimRow row = ov != null ? ov.copy() : r;
-            mineRows.add(row);
-            seenMine.add(row.id);
-            if (row.claimNo != null && !row.claimNo.isEmpty()) seenMineNos.add(row.claimNo);
+            if (ov == null && r.claimNo != null) ov = sharedMineByNo.get(r.claimNo);
+            if (ov == null && r.claimNo != null) {
+                for (ClaimRow s : shared) {
+                    if (r.claimNo.equals(s.claimNo) && belongsToCurrentUser(s)) {
+                        ov = s;
+                        break;
+                    }
+                }
+            }
+            if (ov != null) {
+                if (seenMine.contains(ov.id) || (ov.claimNo != null && seenMineNos.contains(ov.claimNo))) continue;
+                ClaimRow row = ov.copy();
+                mineRows.add(row);
+                seenMine.add(row.id);
+                if (row.claimNo != null && !row.claimNo.isEmpty()) seenMineNos.add(row.claimNo);
+                continue;
+            }
+            if (r.claimNo != null && seenMineNos.contains(r.claimNo)) continue;
+            mineRows.add(r);
+            seenMine.add(r.id);
+            if (r.claimNo != null && !r.claimNo.isEmpty()) seenMineNos.add(r.claimNo);
         }
 
         List<ClaimRow> presetFinance = Arrays.asList(
@@ -486,9 +593,9 @@ public class AppStore {
 
     public boolean keepOnBoard(ClaimRow r) {
         if (r == null || !"APPROVED".equals(r.status)) return false;
-        if ("TRAVEL_APPLY".equals(r.claimType)) return false;
         long doneAt = parseTime(r.completedAt);
-        if (doneAt <= 0) return false;
+        if (doneAt <= 0) doneAt = parseTime(r.createdAt);
+        if (doneAt <= 0) return true;
         return System.currentTimeMillis() - doneAt <= BOARD_KEEP_MS;
     }
 
@@ -867,7 +974,83 @@ public class AppStore {
             }
         }
         saveDetailExtra(claimId, d);
-        return "发票已确认占用（演示模式）";
+        return "发票已确认占用";
+    }
+
+    /** 撤销占用：财务点错了能改回来。 */
+    public String unconfirmInvoice(long claimId, long invoiceId) {
+        ClaimRow row = findClaimById(claimId);
+        if (row == null) return "单据不存在";
+        ClaimDetail d = buildDetail(row);
+        for (InvoiceItem inv : d.invoices) {
+            if (inv.id == invoiceId) {
+                inv.confirmStatus = "PENDING";
+                break;
+            }
+        }
+        saveDetailExtra(claimId, d);
+        return "已撤销占用，发票回到未占用状态";
+    }
+
+    public static final class InvoiceHit {
+        public final long claimId;
+        public final String claimNo;
+        public final String status;
+        public final String applicant;
+
+        public InvoiceHit(long claimId, String claimNo, String status, String applicant) {
+            this.claimId = claimId;
+            this.claimNo = claimNo == null ? "" : claimNo;
+            this.status = status == null ? "" : status;
+            this.applicant = applicant == null ? "" : applicant;
+        }
+
+        public String describe() {
+            return claimNo + "（" + applicant + "，" + Models.statusOf(status).label + "）";
+        }
+    }
+
+    /**
+     * 跨单据查重：同一「发票号码」是否已经被别的单据占用。
+     * 只检查真实提交过明细的单据，种子数据的补全发票不参与，避免误判。
+     */
+    public InvoiceHit findInvoiceOwner(String invoiceCode, String invoiceNo, long excludeClaimId) {
+        String number = invoiceNo == null ? "" : invoiceNo.trim();
+        if (number.isEmpty()) return null;
+        String code = invoiceCode == null ? "" : invoiceCode.trim();
+        for (ClaimRow r : readShared()) {
+            if (r.id == excludeClaimId) continue;
+            JSONObject extra = loadDetailExtra(r.id);
+            if (extra == null) continue;
+            JSONArray arr = extra.optJSONArray("invoices");
+            if (arr == null) continue;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                InvoiceItem inv = InvoiceItem.fromJson(o);
+                if (!number.equals(inv.invoiceNo == null ? "" : inv.invoiceNo.trim())) continue;
+                String ic = inv.invoiceCode == null ? "" : inv.invoiceCode.trim();
+                if (!code.isEmpty() && !ic.isEmpty() && !code.equals(ic)) continue;
+                return new InvoiceHit(r.id, r.claimNo, r.status, r.applicantName);
+            }
+        }
+        return null;
+    }
+
+    /** 发票验真结果回写。 */
+    public String markInvoiceVerified(long claimId, long invoiceId, boolean pass, String message) {
+        ClaimRow row = findClaimById(claimId);
+        if (row == null) return "单据不存在";
+        ClaimDetail d = buildDetail(row);
+        for (InvoiceItem inv : d.invoices) {
+            if (inv.id == invoiceId) {
+                inv.verifyStatus = pass ? "SUCCESS" : "FAILED";
+                inv.verifyMessage = message == null ? "" : message;
+                saveDetailExtra(claimId, d);
+                return inv.verifyStatus;
+            }
+        }
+        return "发票不存在";
     }
 
     /**
@@ -897,6 +1080,7 @@ public class AppStore {
         }
         ClaimRow todo = findTodoByTodoId(todoId);
         if (todo == null) return new DecideResult(false, "待办不存在");
+        fillApplicantIdentity(todo);
 
         ClaimDetail detail = buildDetail(todo);
         boolean isFinNode = "FINANCE".equals(todo.currentNode) && user != null && user.isFinance() && !"TRAVEL_APPLY".equals(todo.claimType);
@@ -942,13 +1126,14 @@ public class AppStore {
                 sign.put("image", signaturePng);
                 detail.approvalSignatures.put(sign);
             } catch (Exception ignored) {}
+            fillApplicantIdentity(updated);
             upsertShared(updated);
             syncSharedByClaimNo(updated);
-            saveDetailExtra(updated.id, detail);
+            saveDetailForClaimNo(updated, detail);
             loadMockData();
             notifies.add(0, new NotifyItem(System.currentTimeMillis(), "待办已处理：通过",
                     updated.claimNo + " " + updated.reason, true, Models.fmtNow(), "notice", null, null));
-            if ("APPROVED".equals(updated.status) && !"TRAVEL_APPLY".equals(updated.claimType)) {
+            if ("APPROVED".equals(updated.status)) {
                 NotifyItem done = new NotifyItem(System.currentTimeMillis() + 1, "报销已办结",
                         updated.claimNo + " " + updated.reason + " 已办结，并归入我的单据。",
                         false, Models.fmtNow(), "status-done", "CLAIM", updated.id);
@@ -962,8 +1147,10 @@ public class AppStore {
             updated.lastReturnComment = comment.trim();
             updated.timeout = false;
             detail.lastReturnComment = comment.trim();
+            fillApplicantIdentity(updated);
             upsertShared(updated);
-            saveDetailExtra(updated.id, detail);
+            syncSharedByClaimNo(updated);
+            saveDetailForClaimNo(updated, detail);
             loadMockData();
             notifies.add(0, new NotifyItem(System.currentTimeMillis(),
                     "return".equals(action) ? "已退回申请人" : "已驳回",
@@ -1052,10 +1239,6 @@ public class AppStore {
         ClaimDetail d = buildDetail(row);
 
         PdfDocument doc = new PdfDocument();
-        PdfDocument.PageInfo info = new PdfDocument.PageInfo.Builder(595, 842, 1).create();
-        PdfDocument.Page page = doc.startPage(info);
-        Canvas c = page.getCanvas();
-
         Paint titleP = new Paint(Paint.ANTI_ALIAS_FLAG);
         titleP.setColor(Models.PRIMARY);
         titleP.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
@@ -1083,6 +1266,8 @@ public class AppStore {
         gridP.setStyle(Paint.Style.STROKE);
         gridP.setStrokeWidth(1);
 
+        PdfPageCursor cur = startPdfPage(doc, 1, subP);
+        Canvas c = cur.canvas;
         int y = 56;
         c.drawText("校园智能报销审批平台 · 报销单", 48, y, titleP);
         valP.setColor(Models.PRIMARY);
@@ -1102,9 +1287,9 @@ public class AppStore {
         for (String[] f : fields) {
             c.drawRect(48, y - 16, 547, y + 12, gridP);
             c.drawText(f[0], 56, y, labelP);
-            c.drawText(f[1] == null ? "" : f[1], 130, y, valP);
+            c.drawText(clipPdf(f[1], 16), 130, y, valP);
             c.drawText(f[2], 320, y, labelP);
-            c.drawText(f[3] == null ? "" : f[3], 395, y, valP);
+            c.drawText(clipPdf(f[3], 16), 395, y, valP);
             y += 28;
         }
 
@@ -1113,6 +1298,12 @@ public class AppStore {
         c.drawText("审批进度", 48, y, titleP);
         y += 22;
         for (TimelineNode n : d.timeline) {
+            if (y > 760) {
+                finishPdfPage(doc, cur, subP);
+                cur = startPdfPage(doc, cur.pageNo + 1, subP);
+                c = cur.canvas;
+                y = 56;
+            }
             String stateText = "DONE".equals(n.state) ? "✓" : "ACTIVE".equals(n.state) ? "●" : ("RETURN".equals(n.state) || "REJECT".equals(n.state)) ? "×" : "○";
             c.drawText(stateText + "  " + n.nodeName + "  —  " + n.assigneeName + (n.actedAt.isEmpty() ? "" : "  (" + Models.fmtTime(n.actedAt) + ")"), 56, y, valP);
             y += 20;
@@ -1123,16 +1314,105 @@ public class AppStore {
         }
 
         Bitmap applicantSign = SignatureCodec.fromBase64(d.applicantSignature);
-        if (applicantSign != null && y < 740) {
+        if (applicantSign != null) {
+            if (y > 700) {
+                finishPdfPage(doc, cur, subP);
+                cur = startPdfPage(doc, cur.pageNo + 1, subP);
+                c = cur.canvas;
+                y = 56;
+            }
             y += 8;
             c.drawText("申请人签名", 48, y, labelP);
             y += 8;
             c.drawBitmap(applicantSign, null, new RectF(48, y, 220, y + 56), null);
             applicantSign.recycle();
+            y += 68;
         }
 
-        c.drawText("本单据由校园智能报销审批平台生成 · 打印时间 " + Models.fmtNow(), 130, 800, subP);
-        doc.finishPage(page);
+        if (!"TRAVEL_APPLY".equals(row.claimType)) {
+            if (y > 700) {
+                finishPdfPage(doc, cur, subP);
+                cur = startPdfPage(doc, cur.pageNo + 1, subP);
+                c = cur.canvas;
+                y = 56;
+            } else {
+                y += 10;
+            }
+            titleP.setTextSize(14);
+            c.drawText("发票 / 票据（含二维码）", 48, y, titleP);
+            y += 18;
+            c.drawText("共 " + d.invoices.size() + " 张。二维码优先使用票面原始串，没有扫码记录时按票号要素生成。", 48, y, subP);
+            y += 16;
+
+            if (d.invoices.isEmpty()) {
+                c.drawText("本单暂无发票。", 56, y, valP);
+            } else {
+                for (int i = 0; i < d.invoices.size(); i++) {
+                    InvoiceItem inv = d.invoices.get(i);
+                    Bitmap qr = encodeQrBitmap(invoiceQrPayload(inv), 220);
+                    Bitmap thumb = decodeInvoiceThumb(inv.filePath);
+                    int blockH = 168 + (thumb != null ? 150 : 0);
+                    if (y + blockH > 780) {
+                        finishPdfPage(doc, cur, subP);
+                        cur = startPdfPage(doc, cur.pageNo + 1, subP);
+                        c = cur.canvas;
+                        y = 56;
+                        titleP.setTextSize(14);
+                        c.drawText("发票 / 票据（续）", 48, y, titleP);
+                        y += 22;
+                    }
+
+                    c.drawRect(48, y - 12, 547, y + blockH - 20, gridP);
+                    String head = "第 " + (i + 1) + " 张  " + (inv.fileName == null || inv.fileName.isEmpty() ? "发票" : inv.fileName);
+                    c.drawText(clipPdf(head, 42), 56, y + 4, labelP);
+                    y += 22;
+                    c.drawText("票种：" + emptyDash(inv.typeLabel.isEmpty() ? inv.invoiceType : inv.typeLabel), 56, y, valP);
+                    y += 16;
+                    c.drawText("发票号码：" + emptyDash(inv.invoiceNo), 56, y, valP);
+                    y += 16;
+                    c.drawText("发票代码：" + emptyDash(inv.invoiceCode), 56, y, valP);
+                    y += 16;
+                    c.drawText("开票日期：" + emptyDash(inv.issueDate), 56, y, valP);
+                    y += 16;
+                    c.drawText("价税合计：" + (inv.amount == null ? "—" : Models.money(inv.amount)), 56, y, valP);
+                    y += 16;
+                    String taxLine = "税额：" + (inv.taxAmount == null ? "—" : Models.money(inv.taxAmount))
+                            + "    不含税：" + (inv.pretaxAmount == null ? "—" : Models.money(inv.pretaxAmount));
+                    c.drawText(taxLine, 56, y, valP);
+                    y += 16;
+                    c.drawText("销方：" + emptyDash(inv.sellerName), 56, y, valP);
+                    y += 16;
+                    String verify = "SUCCESS".equals(inv.verifyStatus) ? "已通过"
+                            : "FAILED".equals(inv.verifyStatus) ? "未通过" : "未验真";
+                    String occupy = "CONFIRMED".equals(inv.confirmStatus) ? "已占用" : "未占用";
+                    c.drawText("验真：" + verify + "    占用：" + occupy, 56, y, valP);
+
+                    if (qr != null) {
+                        c.drawBitmap(qr, null, new RectF(400, y - 118, 532, y + 14), null);
+                        c.drawText("扫码核验", 430, y + 28, subP);
+                        qr.recycle();
+                    } else {
+                        c.drawText("无二维码", 430, y - 40, subP);
+                    }
+                    y += 36;
+
+                    if (thumb != null) {
+                        c.drawText("票据影像", 56, y, labelP);
+                        y += 8;
+                        c.drawBitmap(thumb, null, new RectF(56, y, 300, y + 120), null);
+                        thumb.recycle();
+                        y += 132;
+                    } else if (inv.fileName != null && !inv.fileName.isEmpty()) {
+                        c.drawText("附件：" + clipPdf(inv.fileName, 40)
+                                + (inv.filePath == null || inv.filePath.isEmpty() ? "（未保存影像）" : ""), 56, y, subP);
+                        y += 18;
+                    }
+                    y += 16;
+                }
+            }
+        }
+
+        finishPdfPage(doc, cur, subP);
 
         File out = new File(exportDir(), "报销单_" + row.claimNo + ".pdf");
         try (FileOutputStream fos = new FileOutputStream(out)) {
@@ -1141,5 +1421,352 @@ public class AppStore {
             doc.close();
         }
         return out;
+    }
+
+    private static final class PdfPageCursor {
+        final PdfDocument.Page page;
+        final Canvas canvas;
+        final int pageNo;
+
+        PdfPageCursor(PdfDocument.Page page, Canvas canvas, int pageNo) {
+            this.page = page;
+            this.canvas = canvas;
+            this.pageNo = pageNo;
+        }
+    }
+
+    private PdfPageCursor startPdfPage(PdfDocument doc, int pageNo, Paint subP) {
+        PdfDocument.PageInfo info = new PdfDocument.PageInfo.Builder(595, 842, pageNo).create();
+        PdfDocument.Page page = doc.startPage(info);
+        return new PdfPageCursor(page, page.getCanvas(), pageNo);
+    }
+
+    private void finishPdfPage(PdfDocument doc, PdfPageCursor cur, Paint subP) {
+        cur.canvas.drawText("本单据由校园智能报销审批平台生成 · 打印时间 " + Models.fmtNow()
+                + " · 第 " + cur.pageNo + " 页", 110, 800, subP);
+        doc.finishPage(cur.page);
+    }
+
+    private static String clipPdf(String text, int maxChars) {
+        if (text == null) return "";
+        String s = text.trim();
+        return s.length() <= maxChars ? s : s.substring(0, Math.max(0, maxChars - 1)) + "…";
+    }
+
+    private static String emptyDash(String text) {
+        return text == null || text.trim().isEmpty() ? "—" : text.trim();
+    }
+
+    private static String invoiceQrPayload(InvoiceItem inv) {
+        if (inv == null) return "";
+        if (inv.qrRaw != null && !inv.qrRaw.trim().isEmpty()) return inv.qrRaw.trim();
+        String no = inv.invoiceNo == null ? "" : inv.invoiceNo.trim();
+        if (no.isEmpty()) return "";
+        String code = inv.invoiceCode == null ? "" : inv.invoiceCode.trim();
+        String amt = inv.amount == null ? "" : String.format(Locale.US, "%.2f", inv.amount);
+        String date = inv.issueDate == null ? "" : inv.issueDate.replace("-", "");
+        String check = inv.checkCode == null ? "" : inv.checkCode.trim();
+        String kind = inv.isFullElectronic() ? "32" : "10";
+        return "01," + kind + "," + code + "," + no + "," + amt + "," + date + "," + check + ",";
+    }
+
+    private static Bitmap encodeQrBitmap(String content, int size) {
+        if (content == null || content.trim().isEmpty() || size <= 0) return null;
+        try {
+            Map<EncodeHintType, Object> hints = new EnumMap<>(EncodeHintType.class);
+            hints.put(EncodeHintType.CHARACTER_SET, "UTF-8");
+            hints.put(EncodeHintType.MARGIN, 1);
+            BitMatrix matrix = new QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, size, size, hints);
+            Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            for (int x = 0; x < size; x++) {
+                for (int y = 0; y < size; y++) {
+                    bmp.setPixel(x, y, matrix.get(x, y) ? Color.BLACK : Color.WHITE);
+                }
+            }
+            return bmp;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static Bitmap decodeInvoiceThumb(String path) {
+        if (path == null || path.trim().isEmpty()) return null;
+        File file = new File(path);
+        if (!file.exists()) return null;
+        String name = file.getName().toLowerCase(Locale.US);
+        if (name.endsWith(".pdf")) return null;
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
+            int sample = 1;
+            int longEdge = Math.max(bounds.outWidth, bounds.outHeight);
+            while (longEdge / sample > 640) sample *= 2;
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = Math.max(1, sample);
+            return BitmapFactory.decodeFile(file.getAbsolutePath(), opts);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * 把课程样票写进演示单据：财务待办里能直接验真，申请人侧也能看到带二维码的真实票据。
+     * 已有旧演示数据时也会补种，避免必须先点「重置演示数据」。
+     */
+    private void ensureInvoiceSampleClaims() {
+        boolean hasFinance = false;
+        boolean hasLeader = false;
+        boolean hasApproved = false;
+        for (ClaimRow r : readShared()) {
+            if (r.id == 301008) hasFinance = true;
+            if (r.id == 301009) hasLeader = true;
+            if (r.id == 301010) hasApproved = true;
+        }
+        if (!hasFinance) {
+            ClaimRow row = seedRow(301008, "BX-2026-0815-001", "TRAVEL_CLAIM", "差旅报销", "APPROVING", "FINANCE",
+                    5145.00, "2026-08-16 09:20", "张同学", "zhang",
+                    "青岛暑期调研差旅报销（铁路电子客票+住宿发票）", "陈会计", "chen", "", false);
+            upsertShared(row);
+            saveDetailExtra(row.id, buildQingdaoTravelDetail(row, true));
+        } else if (loadDetailExtra(301008) == null) {
+            ClaimRow row = findSharedClaim(301008);
+            if (row != null) saveDetailExtra(301008, buildQingdaoTravelDetail(row, true));
+        }
+        if (!hasLeader) {
+            ClaimRow row = seedRow(301009, "BX-2026-0812-002", "TRAVEL_CLAIM", "差旅报销", "APPROVING", "LEADER",
+                    758.00, "2026-08-12 18:05", "张同学", "zhang",
+                    "湖州至青岛往返铁路电子客票报销", "李主任", "li", "", false);
+            upsertShared(row);
+            saveDetailExtra(row.id, buildHuzhouQingdaoDetail(row));
+        } else if (loadDetailExtra(301009) == null) {
+            ClaimRow row = findSharedClaim(301009);
+            if (row != null) saveDetailExtra(301009, buildHuzhouQingdaoDetail(row));
+        }
+        if (!hasApproved) {
+            ClaimRow row = seedRow(301010, "BX-2026-0815-003", "TRAVEL_CLAIM", "差旅报销", "APPROVED", null,
+                    1456.00, "2026-08-16 11:40", "张同学", "zhang",
+                    "青岛调研住宿费报销（已办结样例）", "", "", "", false);
+            upsertShared(row);
+            ClaimDetail detail = buildHotelOnlyDetail(row);
+            for (InvoiceItem inv : detail.invoices) {
+                inv.confirmStatus = "CONFIRMED";
+                inv.verifyStatus = "SUCCESS";
+                inv.verifyMessage = "税局返回一致";
+            }
+            saveDetailExtra(row.id, detail);
+        } else if (loadDetailExtra(301010) == null) {
+            ClaimRow row = findSharedClaim(301010);
+            if (row != null) saveDetailExtra(301010, buildHotelOnlyDetail(row));
+        }
+        ensureExtraSampleClaim(301011, "BX-2026-0815-004", "APPROVING", "FINANCE", 1404.00,
+                "2026-08-16 14:10", "青岛调研住宿费报销（余娜住宿发票）", "陈会计", "chen",
+                () -> buildSingleHotelDetail(findSharedClaim(301011),
+                        "07-hotel-yuna-26317000002977286516.png",
+                        "26317000002977286516", 1404.00, 79.47, 1324.53,
+                        "01,32,,26317000002977286516,1404.00,20260815,,B5E7", true));
+        ensureExtraSampleClaim(301012, "BX-2026-0815-005", "APPROVING", "LEADER", 748.00,
+                "2026-08-15 19:30", "青岛至杭州、合肥铁路电子客票报销", "李主任", "li",
+                () -> buildTwoTrainDetail(findSharedClaim(301012)));
+    }
+
+    private void ensureExtraSampleClaim(long id, String claimNo, String status, String node, double amount,
+                                        String createdAt, String reason, String assigneeName, String assigneeUser,
+                                        DetailFactory factory) {
+        boolean exists = false;
+        for (ClaimRow r : readShared()) {
+            if (r.id == id) { exists = true; break; }
+        }
+        if (!exists) {
+            ClaimRow row = seedRow(id, claimNo, "TRAVEL_CLAIM", "差旅报销", status, node, amount, createdAt,
+                    "张同学", "zhang", reason, assigneeName, assigneeUser, "", false);
+            upsertShared(row);
+            saveDetailExtra(id, factory.create());
+        } else if (loadDetailExtra(id) == null) {
+            saveDetailExtra(id, factory.create());
+        }
+    }
+
+    private interface DetailFactory {
+        ClaimDetail create();
+    }
+
+    private ClaimDetail buildSingleHotelDetail(ClaimRow row, String fileName, String number,
+                                               double amount, double tax, double pretax, String qr, boolean financePending) {
+        if (row == null) row = seedRow(0, "", "TRAVEL_CLAIM", "差旅报销", "APPROVING", "FINANCE",
+                amount, "", "张同学", "zhang", "", "", "", "", false);
+        ClaimDetail d = new ClaimDetail();
+        d.form = row;
+        d.applicantName = row.applicantName;
+        d.startDate = "2026-08-11";
+        d.endDate = "2026-08-15";
+        d.remark = "住宿全电发票样例，可扫码验真。";
+        d.expenses.add(new ExpenseItem("LODGING", "2026-08-11", amount, "青岛住宿"));
+        d.invoices.add(sampleInvoice(8401 + (int) (row.id % 100), row.id, fileName,
+                "E_INVOICE", "VatElectronicInvoiceFull", "电子发票（普通发票）",
+                number, "2026-08-15", amount, tax, pretax,
+                "上海赫程国际旅行社有限公司", qr, financePending));
+        return d;
+    }
+
+    private ClaimDetail buildTwoTrainDetail(ClaimRow row) {
+        if (row == null) row = seedRow(301012, "BX-2026-0815-005", "TRAVEL_CLAIM", "差旅报销", "APPROVING", "LEADER",
+                748.00, "2026-08-15 19:30", "张同学", "zhang", "", "李主任", "li", "", false);
+        ClaimDetail d = new ClaimDetail();
+        d.form = row;
+        d.applicantName = row.applicantName;
+        d.startDate = "2026-08-15";
+        d.endDate = "2026-08-15";
+        d.remark = "两张返程铁路电子客票样例。";
+        d.legs.add(new LegItem("青岛北站", "杭州东站", "HIGH_RAIL", "2026-08-15"));
+        d.expenses.add(new ExpenseItem("TRANSPORT", "2026-08-15", 748.00, "青岛北返程高铁"));
+        d.invoices.add(sampleInvoice(8501, row.id, "02-train-yuna-qingdao-hangzhou-26929118088001760445.png",
+                "TRAIN", "ElectronicTrainTicketFull", "电子发票（铁路电子客票）",
+                "26929118088001760445", "2026-08-15", 385.00, null, null,
+                "中国铁路济南局集团有限公司青岛站", "01,51,,26929118088001760445,385.00,20260815,,cac8", false));
+        d.invoices.add(sampleInvoice(8502, row.id, "05-train-mayuqin-qingdao-hefei-26929118088001760127.png",
+                "TRAIN", "ElectronicTrainTicketFull", "电子发票（铁路电子客票）",
+                "26929118088001760127", "2026-08-15", 363.00, null, null,
+                "中国铁路济南局集团有限公司青岛站", "01,51,,26929118088001760127,363.00,20260815,,276e", false));
+        return d;
+    }
+
+    private ClaimRow findSharedClaim(long id) {
+        for (ClaimRow r : readShared()) if (r.id == id) return r;
+        return null;
+    }
+
+    private ClaimDetail buildQingdaoTravelDetail(ClaimRow row, boolean financePending) {
+        ClaimDetail d = new ClaimDetail();
+        d.form = row;
+        d.applicantName = row.applicantName;
+        d.startDate = "2026-08-11";
+        d.endDate = "2026-08-15";
+        d.remark = "样票来自铁路电子客票和住宿全电发票，可扫码或财务节点验真。";
+        d.legs.add(new LegItem("湖州东站", "青岛北站", "HIGH_RAIL", "2026-08-11"));
+        d.legs.add(new LegItem("青岛北站", "杭州东站", "HIGH_RAIL", "2026-08-15"));
+        d.expenses.add(new ExpenseItem("TRANSPORT", "2026-08-11", 2285.00, "调研往返高铁"));
+        d.expenses.add(new ExpenseItem("LODGING", "2026-08-11", 2860.00, "青岛协议酒店住宿"));
+        d.invoices.add(sampleInvoice(8101, row.id, "01-train-yuna-huzhou-qingdao-26339132029000124375.png",
+                "TRAIN", "ElectronicTrainTicketFull", "电子发票（铁路电子客票）",
+                "26339132029000124375", "2026-08-12", 379.00, null, null,
+                "湖杭铁路有限公司", "01,51,,26339132029000124375,379.00,20260812,,bd64", financePending));
+        d.invoices.add(sampleInvoice(8102, row.id, "02-train-yuna-qingdao-hangzhou-26929118088001760445.png",
+                "TRAIN", "ElectronicTrainTicketFull", "电子发票（铁路电子客票）",
+                "26929118088001760445", "2026-08-15", 385.00, null, null,
+                "中国铁路济南局集团有限公司青岛站", "01,51,,26929118088001760445,385.00,20260815,,cac8", financePending));
+        d.invoices.add(sampleInvoice(8103, row.id, "03-train-xiesiyue-huzhou-qingdao-26339132029000124376.png",
+                "TRAIN", "ElectronicTrainTicketFull", "电子发票（铁路电子客票）",
+                "26339132029000124376", "2026-08-12", 379.00, null, null,
+                "湖杭铁路有限公司", "01,51,,26339132029000124376,379.00,20260812,,f920", financePending));
+        d.invoices.add(sampleInvoice(8104, row.id, "04-train-xiesiyue-qingdao-huzhou-26929118088001760268.png",
+                "TRAIN", "ElectronicTrainTicketFull", "电子发票（铁路电子客票）",
+                "26929118088001760268", "2026-08-15", 400.00, null, null,
+                "中国铁路济南局集团有限公司青岛站", "01,51,,26929118088001760268,400.00,20260815,,1789", financePending));
+        d.invoices.add(sampleInvoice(8105, row.id, "05-train-mayuqin-qingdao-hefei-26929118088001760127.png",
+                "TRAIN", "ElectronicTrainTicketFull", "电子发票（铁路电子客票）",
+                "26929118088001760127", "2026-08-15", 363.00, null, null,
+                "中国铁路济南局集团有限公司青岛站", "01,51,,26929118088001760127,363.00,20260815,,276e", financePending));
+        d.invoices.add(sampleInvoice(8106, row.id, "06-train-mayuqin-huzhou-qingdao-26339132029000124377.png",
+                "TRAIN", "ElectronicTrainTicketFull", "电子发票（铁路电子客票）",
+                "26339132029000124377", "2026-08-12", 379.00, null, null,
+                "湖杭铁路有限公司", "01,51,,26339132029000124377,379.00,20260812,,51d", financePending));
+        d.invoices.add(sampleInvoice(8107, row.id, "07-hotel-yuna-26317000002977286516.png",
+                "E_INVOICE", "VatElectronicInvoiceFull", "电子发票（普通发票）",
+                "26317000002977286516", "2026-08-15", 1404.00, 79.47, 1324.53,
+                "上海赫程国际旅行社有限公司", "01,32,,26317000002977286516,1404.00,20260815,,B5E7", financePending));
+        d.invoices.add(sampleInvoice(8108, row.id, "08-hotel-mayuqin-xiesiyue-26317000002977286515.png",
+                "E_INVOICE", "VatElectronicInvoiceFull", "电子发票（普通发票）",
+                "26317000002977286515", "2026-08-15", 1456.00, 82.42, 1373.58,
+                "上海赫程国际旅行社有限公司", "01,32,,26317000002977286515,1456.00,20260815,,217D", financePending));
+        return d;
+    }
+
+    private ClaimDetail buildHuzhouQingdaoDetail(ClaimRow row) {
+        ClaimDetail d = new ClaimDetail();
+        d.form = row;
+        d.applicantName = row.applicantName;
+        d.startDate = "2026-08-11";
+        d.endDate = "2026-08-12";
+        d.remark = "两张铁路电子客票样例，二维码可直接扫码验真。";
+        d.legs.add(new LegItem("湖州东站", "青岛北站", "HIGH_RAIL", "2026-08-11"));
+        d.expenses.add(new ExpenseItem("TRANSPORT", "2026-08-11", 758.00, "湖州东至青岛北往返"));
+        d.invoices.add(sampleInvoice(8201, row.id, "01-train-yuna-huzhou-qingdao-26339132029000124375.png",
+                "TRAIN", "ElectronicTrainTicketFull", "电子发票（铁路电子客票）",
+                "26339132029000124375", "2026-08-12", 379.00, null, null,
+                "湖杭铁路有限公司", "01,51,,26339132029000124375,379.00,20260812,,bd64", false));
+        d.invoices.add(sampleInvoice(8202, row.id, "03-train-xiesiyue-huzhou-qingdao-26339132029000124376.png",
+                "TRAIN", "ElectronicTrainTicketFull", "电子发票（铁路电子客票）",
+                "26339132029000124376", "2026-08-12", 379.00, null, null,
+                "湖杭铁路有限公司", "01,51,,26339132029000124376,379.00,20260812,,f920", false));
+        return d;
+    }
+
+    private ClaimDetail buildHotelOnlyDetail(ClaimRow row) {
+        ClaimDetail d = new ClaimDetail();
+        d.form = row;
+        d.applicantName = row.applicantName;
+        d.startDate = "2026-08-11";
+        d.endDate = "2026-08-15";
+        d.remark = "住宿全电发票样例。";
+        d.expenses.add(new ExpenseItem("LODGING", "2026-08-11", 1456.00, "青岛住宿"));
+        d.invoices.add(sampleInvoice(8301, row.id, "08-hotel-mayuqin-xiesiyue-26317000002977286515.png",
+                "E_INVOICE", "VatElectronicInvoiceFull", "电子发票（普通发票）",
+                "26317000002977286515", "2026-08-15", 1456.00, 82.42, 1373.58,
+                "上海赫程国际旅行社有限公司", "01,32,,26317000002977286515,1456.00,20260815,,217D", false));
+        return d;
+    }
+
+    private InvoiceItem sampleInvoice(long id, long claimId, String fileName, String invoiceType,
+                                      String subType, String typeLabel, String number, String date,
+                                      Double amount, Double tax, Double pretax, String seller,
+                                      String qrRaw, boolean financePending) {
+        InvoiceItem inv = new InvoiceItem();
+        inv.id = id;
+        inv.claimId = claimId;
+        inv.fileName = fileName;
+        inv.invoiceType = invoiceType;
+        inv.subType = subType;
+        inv.typeLabel = typeLabel;
+        inv.invoiceCode = "";
+        inv.invoiceNo = number;
+        inv.issueDate = date;
+        inv.amount = amount;
+        inv.taxAmount = tax;
+        inv.pretaxAmount = pretax;
+        inv.buyerName = "湖州学院";
+        inv.sellerName = seller;
+        inv.qrRaw = qrRaw;
+        inv.source = "OCR";
+        inv.ocrStatus = "SUCCESS";
+        inv.ocrProvider = "RecognizeGeneralInvoice/2018-11-19";
+        inv.ocrRawAmount = InvoiceItemMoney(amount);
+        inv.mimeType = "image/png";
+        inv.filePath = copySampleInvoice(fileName);
+        inv.confirmStatus = financePending ? "PENDING" : "CONFIRMED";
+        inv.verifyStatus = "SKIPPED";
+        return inv;
+    }
+
+    private static String InvoiceItemMoney(Double amount) {
+        return amount == null ? "" : String.format(Locale.US, "%.2f", amount);
+    }
+
+    private String copySampleInvoice(String fileName) {
+        try {
+            File dir = new File(ctx.getFilesDir(), "invoices");
+            if (!dir.exists() && !dir.mkdirs()) return "";
+            File out = new File(dir, fileName);
+            if (out.exists() && out.length() > 0) return out.getAbsolutePath();
+            try (InputStream in = ctx.getAssets().open("ocr-samples/" + fileName);
+                 FileOutputStream fos = new FileOutputStream(out)) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
+            }
+            return out.getAbsolutePath();
+        } catch (Exception e) {
+            return "";
+        }
     }
 }

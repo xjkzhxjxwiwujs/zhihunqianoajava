@@ -3,6 +3,8 @@ package com.example.oareimbursejava.ui;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
@@ -19,10 +21,12 @@ import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
 
+import com.example.oareimbursejava.data.AppExecutors;
 import com.example.oareimbursejava.data.AppStore;
 import com.example.oareimbursejava.model.Models;
 import com.example.oareimbursejava.sign.SignatureCodec;
@@ -38,6 +42,11 @@ import com.example.oareimbursejava.model.Models.LegItem;
 import com.example.oareimbursejava.model.Models.PersonItem;
 import com.example.oareimbursejava.model.Models.ProjectItem;
 import com.example.oareimbursejava.model.Models.TravelApplyBrief;
+import com.example.oareimbursejava.ocr.InvoiceDraft;
+import com.example.oareimbursejava.ocr.InvoiceOcrService;
+import com.example.oareimbursejava.ocr.InvoiceQrParser;
+import com.example.oareimbursejava.ocr.OcrConfig;
+import com.example.oareimbursejava.ocr.TencentOcrClient;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -96,8 +105,9 @@ public class WizardPage extends LinearLayout {
     private EditText etAccount;
     private TextView errAccount;
     private EditText etRemark;
-    private LinearLayout personRowsBox, legRowsBox, expenseRowsBox, invRowsBox;
+    private LinearLayout personRowsBox, legRowsBox, expenseRowsBox, invInputBox, invRowsBox;
     private TextView tvTotalAmount, errInvZone;
+    private int activeInvoiceIndex = -1;
 
     public WizardPage(Context ctx, Host host) {
         super(ctx);
@@ -819,23 +829,25 @@ public class WizardPage extends LinearLayout {
             sepLp.bottomMargin = UiKit.dp(ctx, 14);
             card.addView(sep, sepLp);
 
-            card.addView(sectionHeaderWithTag(ctx, "发票 / 票据", "先上传文件，再填写票号", "orange"));
-            TextView uploadBtn = UiKit.btnGhost(ctx, "📎 上传发票（jpg / png / pdf）", true);
-            uploadBtn.setOnClickListener(v -> host.requestPickFile("*/*", (uri, displayName) -> {
-                InvoiceItem inv = new InvoiceItem();
-                inv.id = System.currentTimeMillis();
-                inv.fileId = System.currentTimeMillis();
-                inv.fileName = displayName != null ? displayName : "发票附件";
-                inv.invoiceType = "VAT";
-                invoices.add(inv);
-                renderInvoiceRows();
-                if (errInvZone != null) errInvZone.setVisibility(View.GONE);
-                host.toast("发票已上传（演示模式）", false);
-            }));
+            card.addView(sectionHeaderWithTag(ctx, "发票 / 票据", "上传即自动识别，可手工修正", "orange"));
+            invInputBox = new LinearLayout(ctx);
+            invInputBox.setOrientation(LinearLayout.VERTICAL);
+            card.addView(invInputBox);
+
+            LinearLayout invActions = new LinearLayout(ctx);
+            invActions.setOrientation(LinearLayout.HORIZONTAL);
+            TextView uploadBtn = UiKit.btnGhost(ctx, "📎 上传识别", true);
+            uploadBtn.setOnClickListener(v -> host.requestPickFile("*/*", this::onInvoicePicked));
+            invActions.addView(uploadBtn);
+            TextView scanBtn = UiKit.btnGhost(ctx, "⛶ 扫二维码", true);
+            scanBtn.setOnClickListener(v -> startQrScan());
+            LayoutParams sblp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+            sblp.leftMargin = UiKit.dp(ctx, 8);
+            invActions.addView(scanBtn, sblp);
             LayoutParams ulp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
             ulp.topMargin = UiKit.dp(ctx, 6);
             ulp.bottomMargin = UiKit.dp(ctx, 10);
-            card.addView(uploadBtn, ulp);
+            card.addView(invActions, ulp);
 
             invRowsBox = new LinearLayout(ctx);
             invRowsBox.setOrientation(LinearLayout.VERTICAL);
@@ -953,6 +965,73 @@ public class WizardPage extends LinearLayout {
     }
 
     private void renderInvoiceRows() {
+        renderInvoiceInputs();
+        renderInvoicePreviews();
+    }
+
+    /** 识别出的票号、金额、日期填在上传区上方，方便直接核对和修改。 */
+    private void renderInvoiceInputs() {
+        if (invInputBox == null) return;
+        Context ctx = getContext();
+        invInputBox.removeAllViews();
+        if (invoices.isEmpty()) {
+            TextView empty = UiKit.text(ctx, "上传或扫码后，发票号码、金额、开票日期会填在这里。", 12.5f, Models.INK_3, false);
+            empty.setPadding(0, UiKit.dp(ctx, 4), 0, UiKit.dp(ctx, 8));
+            invInputBox.addView(empty);
+            return;
+        }
+        if (activeInvoiceIndex < 0 || activeInvoiceIndex >= invoices.size()) {
+            activeInvoiceIndex = invoices.size() - 1;
+        }
+        InvoiceItem inv = invoices.get(activeInvoiceIndex);
+        TextView caption = UiKit.text(ctx, invoices.size() > 1
+                ? ("当前票据 " + (activeInvoiceIndex + 1) + " / " + invoices.size())
+                : "当前票据", 12f, Models.INK_2, true);
+        invInputBox.addView(caption);
+
+        LinearLayout g1 = new LinearLayout(ctx);
+        g1.setOrientation(LinearLayout.HORIZONTAL);
+        LayoutParams g1Lp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        g1Lp.topMargin = UiKit.dp(ctx, 8);
+        EditText noEt = formInput(ctx, "发票号码", inv.invoiceNo);
+        noEt.addTextChangedListener(new SimpleWatcher(s -> { inv.invoiceNo = s; clearInvoiceHint(); }));
+        g1.addView(noEt, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        EditText codeEt = formInput(ctx,
+                inv.invoiceNo != null && inv.invoiceNo.trim().length() == 20 ? "全电发票可不填" : "发票代码",
+                inv.invoiceCode);
+        codeEt.addTextChangedListener(new SimpleWatcher(s -> { inv.invoiceCode = s; clearInvoiceHint(); }));
+        LayoutParams cLp = new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
+        cLp.leftMargin = UiKit.dp(ctx, 8);
+        g1.addView(codeEt, cLp);
+        invInputBox.addView(g1, g1Lp);
+
+        LinearLayout g2 = new LinearLayout(ctx);
+        g2.setOrientation(LinearLayout.HORIZONTAL);
+        LayoutParams g2Lp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        g2Lp.topMargin = UiKit.dp(ctx, 8);
+        g2Lp.bottomMargin = UiKit.dp(ctx, 8);
+        EditText amtEt = formInput(ctx, "金额（元）", inv.amount != null ? String.valueOf(inv.amount) : "");
+        amtEt.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        amtEt.addTextChangedListener(new SimpleWatcher(s -> {
+            try { inv.amount = s.trim().isEmpty() ? null : Double.parseDouble(s.trim()); }
+            catch (Exception ex) { inv.amount = null; }
+            clearInvoiceHint();
+        }));
+        g2.addView(amtEt, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        TextView dtTv = datePickerField(ctx, inv.issueDate == null || inv.issueDate.isEmpty() ? "开票日期" : inv.issueDate,
+                Models.todayStr(), d -> {
+                    inv.issueDate = d;
+                    recheckQrIfAny(inv);
+                });
+        LayoutParams dLp = new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
+        dLp.leftMargin = UiKit.dp(ctx, 8);
+        g2.addView(dtTv, dLp);
+        invInputBox.addView(g2, g2Lp);
+    }
+
+    /** 上传区下方展示已选发票影像。 */
+    private void renderInvoicePreviews() {
+        if (invRowsBox == null) return;
         Context ctx = getContext();
         invRowsBox.removeAllViews();
         if (invoices.isEmpty()) {
@@ -968,56 +1047,475 @@ public class WizardPage extends LinearLayout {
             InvoiceItem inv = invoices.get(i);
             LinearLayout item = new LinearLayout(ctx);
             item.setOrientation(LinearLayout.VERTICAL);
-            item.setBackground(UiKit.roundBg(ctx, Models.CARD, Models.LINE, 1f, 9f));
+            item.setBackground(UiKit.roundBg(ctx, idx == activeInvoiceIndex ? Models.SUBTLE : Models.CARD, Models.LINE, 1f, 9f));
             item.setPadding(UiKit.dp(ctx, 11), UiKit.dp(ctx, 10), UiKit.dp(ctx, 11), UiKit.dp(ctx, 10));
+            item.setClickable(true);
+            item.setOnClickListener(v -> {
+                activeInvoiceIndex = idx;
+                renderInvoiceRows();
+            });
 
             LinearLayout top = new LinearLayout(ctx);
             top.setOrientation(LinearLayout.HORIZONTAL);
             top.setGravity(Gravity.CENTER_VERTICAL);
             top.addView(UiKit.iconBadge(ctx, "receipt", "green", 34, 17));
             TextView fn = UiKit.text(ctx, inv.fileName.isEmpty() ? ("发票 #" + (i + 1)) : inv.fileName, 12.5f, Models.INK, true);
+            fn.setSingleLine(true);
+            fn.setEllipsize(android.text.TextUtils.TruncateAt.END);
             LayoutParams flp = new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
             flp.leftMargin = UiKit.dp(ctx, 8);
             top.addView(fn, flp);
+            TextView again = UiKit.btnGhost(ctx, "重新识别", true);
+            again.setOnClickListener(v -> reRecognize(inv));
+            LayoutParams aglp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+            aglp.leftMargin = UiKit.dp(ctx, 6);
+            top.addView(again, aglp);
             TextView del = UiKit.btnGhost(ctx, "删除", true, Models.RED, 0xFFE8C4BE);
             del.setOnClickListener(v -> {
                 invoices.remove(idx);
+                if (activeInvoiceIndex >= invoices.size()) activeInvoiceIndex = invoices.size() - 1;
                 renderInvoiceRows();
+                clearInvoiceHint();
             });
             top.addView(del);
             item.addView(top);
 
-            LinearLayout g1 = new LinearLayout(ctx); g1.setOrientation(LinearLayout.HORIZONTAL);
-            LayoutParams g1Lp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            g1Lp.topMargin = UiKit.dp(ctx, 8);
-            EditText noEt = formInput(ctx, "发票号码", inv.invoiceNo);
-            noEt.addTextChangedListener(new SimpleWatcher(s -> inv.invoiceNo = s));
-            g1.addView(noEt, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
-            EditText codeEt = formInput(ctx, "发票代码", inv.invoiceCode);
-            codeEt.addTextChangedListener(new SimpleWatcher(s -> inv.invoiceCode = s));
-            LayoutParams cLp = new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f); cLp.leftMargin = UiKit.dp(ctx, 8);
-            g1.addView(codeEt, cLp);
-            item.addView(g1, g1Lp);
+            TextView meta = UiKit.text(ctx, invoiceStatusText(inv), 11.5f, invoiceStatusColor(inv), false);
+            LayoutParams mlp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            mlp.topMargin = UiKit.dp(ctx, 5);
+            item.addView(meta, mlp);
 
-            LinearLayout g2 = new LinearLayout(ctx); g2.setOrientation(LinearLayout.HORIZONTAL);
-            LayoutParams g2Lp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            g2Lp.topMargin = UiKit.dp(ctx, 8);
-            EditText amtEt = formInput(ctx, "金额（元）", inv.amount != null ? String.valueOf(inv.amount) : "");
-            amtEt.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-            amtEt.addTextChangedListener(new SimpleWatcher(s -> {
-                try { inv.amount = s.trim().isEmpty() ? null : Double.parseDouble(s.trim()); }
-                catch (Exception ex) { inv.amount = null; }
-            }));
-            g2.addView(amtEt, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
-            TextView dtTv = datePickerField(ctx, inv.issueDate.isEmpty() ? "开票日期" : inv.issueDate, Models.todayStr(), d -> inv.issueDate = d);
-            LayoutParams dLp = new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f); dLp.leftMargin = UiKit.dp(ctx, 8);
-            g2.addView(dtTv, dLp);
-            item.addView(g2, g2Lp);
+            item.addView(invoicePreviewView(ctx, inv), previewLp(ctx));
 
             LayoutParams ilp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
             if (i > 0) ilp.topMargin = UiKit.dp(ctx, 8);
             invRowsBox.addView(item, ilp);
         }
+    }
+
+    private LayoutParams previewLp(Context ctx) {
+        LayoutParams lp = new LayoutParams(LayoutParams.MATCH_PARENT, UiKit.dp(ctx, 168));
+        lp.topMargin = UiKit.dp(ctx, 8);
+        return lp;
+    }
+
+    private View invoicePreviewView(Context ctx, InvoiceItem inv) {
+        ImageView preview = new ImageView(ctx);
+        preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        preview.setBackground(UiKit.roundBg(ctx, Models.MUTED, Models.LINE, 1f, 8f));
+        Bitmap bmp = decodeInvoicePreview(inv);
+        if (bmp != null) {
+            preview.setImageBitmap(bmp);
+        } else {
+            preview.setImageDrawable(null);
+        }
+        return preview;
+    }
+
+    private Bitmap decodeInvoicePreview(InvoiceItem inv) {
+        if (inv == null || inv.filePath == null || inv.filePath.trim().isEmpty()) return null;
+        File file = new File(inv.filePath);
+        if (!file.exists()) return null;
+        String name = file.getName().toLowerCase(Locale.US);
+        if (name.endsWith(".pdf")) return null;
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
+            int sample = 1;
+            int longEdge = Math.max(bounds.outWidth, bounds.outHeight);
+            while (longEdge / sample > 1200) sample *= 2;
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = Math.max(1, sample);
+            return BitmapFactory.decodeFile(file.getAbsolutePath(), opts);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void clearInvoiceHint() {
+        if (errInvZone != null) {
+            errInvZone.setText("");
+            errInvZone.setVisibility(View.GONE);
+        }
+    }
+
+    private void applyInvoiceToExpense(InvoiceItem inv) {
+        if (inv == null || inv.amount == null || inv.amount <= 0) {
+            host.toast("这张发票还没有金额，先识别或手工填写", true);
+            return;
+        }
+        if ("TRAVEL_APPLY".equals(type)) {
+            host.toast("出差申请不填费用明细", true);
+            return;
+        }
+        ExpenseItem target = null;
+        for (ExpenseItem e : expenses) {
+            if (e.amount == null && e.occurredOn.isEmpty()) { target = e; break; }
+        }
+        if (target == null) {
+            target = new ExpenseItem("TRANSPORT", "", null, "");
+            expenses.add(target);
+        }
+        target.amount = inv.amount;
+        if (inv.issueDate != null && !inv.issueDate.isEmpty()) target.occurredOn = inv.issueDate;
+        if (target.remark == null || target.remark.trim().isEmpty()) {
+            target.remark = inv.invoiceNo == null || inv.invoiceNo.isEmpty() ? "发票" : "票号 " + inv.invoiceNo;
+        }
+        renderExpenseRows();
+        syncTotalAmount();
+        host.toast("已带入费用明细：" + Models.money(inv.amount)
+                + (inv.issueDate == null || inv.issueDate.isEmpty() ? "" : " · " + inv.issueDate), false);
+    }
+
+    private void onInvoicePicked(Uri uri, String displayName) {
+        if (uri == null) {
+            host.toast("未拿到文件，请重新选择", true);
+            return;
+        }
+        InvoiceItem inv = new InvoiceItem();
+        inv.id = System.currentTimeMillis();
+        inv.fileId = inv.id;
+        inv.fileName = (displayName == null || displayName.isEmpty()) ? "发票附件" : displayName;
+        inv.source = "OCR";
+        inv.ocrStatus = "PENDING";
+        invoices.add(inv);
+        activeInvoiceIndex = invoices.size() - 1;
+        renderInvoiceRows();
+        if (errInvZone != null) errInvZone.setVisibility(View.GONE);
+        host.toast("已添加发票，正在保存并识别…", false);
+        persistThenRecognize(inv, uri);
+    }
+
+    /** 先落盘并立刻预览，再识别；识别完成后回填上方输入区。 */
+    private void persistThenRecognize(final InvoiceItem inv, final Uri uri) {
+        final Context ctx = getContext();
+        AppExecutors.io(() -> {
+            File saved;
+            try {
+                saved = InvoiceOcrService.persistAttachment(ctx, uri, inv.fileName);
+            } catch (Exception e) {
+                AppExecutors.main(() -> {
+                    inv.ocrStatus = "FAILED";
+                    renderInvoiceRows();
+                    host.toast("保存发票失败：" + e.getMessage(), true);
+                });
+                return;
+            }
+            AppExecutors.main(() -> {
+                if (!isAttachedToWindow()) return;
+                inv.filePath = saved.getAbsolutePath();
+                inv.mimeType = saved.getName().toLowerCase(Locale.US).endsWith(".pdf")
+                        ? "application/pdf" : "image/png";
+                renderInvoiceRows();
+            });
+            if (!OcrConfig.ready(ctx)) {
+                AppExecutors.main(() -> {
+                    inv.ocrStatus = "MANUAL";
+                    renderInvoiceRows();
+                    host.toast("未配置腾讯云密钥，已转手工填写（侧栏「票据识别」可配置）", true);
+                });
+                return;
+            }
+            InvoiceOcrService.Outcome out = InvoiceOcrService.recognizeFile(ctx, saved);
+            AppExecutors.main(() -> applyOutcome(inv, saved, out));
+        });
+    }
+
+    private void runOcr(final InvoiceItem inv, final Uri uri) {
+        persistThenRecognize(inv, uri);
+    }
+
+    private void reRecognize(final InvoiceItem inv) {
+        if (inv.filePath == null || inv.filePath.isEmpty()) {
+            host.toast("这张发票没有附件，无法重新识别", true);
+            return;
+        }
+        if (!OcrConfig.ready(getContext())) {
+            host.toast("未配置腾讯云密钥，先到侧栏「票据识别」配置", true);
+            return;
+        }
+        inv.ocrStatus = "PENDING";
+        renderInvoiceRows();
+        final Context ctx = getContext();
+        final File file = new File(inv.filePath);
+        AppExecutors.io(() -> {
+            InvoiceOcrService.Outcome out = InvoiceOcrService.recognizeFile(ctx, file);
+            AppExecutors.main(() -> applyOutcome(inv, file, out));
+        });
+    }
+
+    private void applyOutcome(InvoiceItem inv, File saved, InvoiceOcrService.Outcome out) {
+        if (!isAttachedToWindow()) return;
+        if (saved != null && saved.exists()) {
+            inv.filePath = saved.getAbsolutePath();
+            inv.mimeType = saved.getName().toLowerCase(Locale.US).endsWith(".pdf")
+                    ? "application/pdf" : "image/jpeg";
+        }
+        boolean ok = out != null && out.error == null && !out.drafts.isEmpty();
+
+        Models.OcrRecord rec = new Models.OcrRecord();
+        rec.fileName = inv.fileName;
+        rec.provider = out == null ? "" : out.provider;
+        rec.durationMs = out == null ? 0 : out.costMs;
+        rec.requestId = out == null ? "" : out.requestId;
+        rec.status = ok ? "SUCCESS" : "FAILED";
+        rec.operator = host.store().user != null ? host.store().user.realName : "";
+
+        if (!ok) {
+            inv.ocrStatus = "FAILED";
+            if (out != null && !out.provider.isEmpty()) {
+                inv.ocrProvider = out.provider + " · " + out.costMs + "ms";
+            }
+            String msg = (out == null || out.error == null) ? "未识别到票据内容，请手工填写" : out.error;
+            rec.message = msg;
+            host.store().addOcrRecord(rec);
+            renderInvoiceRows();
+            host.toast(msg, true);
+            return;
+        }
+
+        InvoiceDraft first = out.drafts.get(0);
+        first.applyTo(inv);
+        inv.ocrProvider = out.provider + " · " + out.costMs + "ms";
+        rec.invoiceNo = first.number;
+        rec.typeLabel = first.typeLabel;
+        rec.message = out.summary();
+
+        for (int i = 1; i < out.drafts.size(); i++) {
+            InvoiceItem extra = new InvoiceItem();
+            extra.id = System.currentTimeMillis() + i;
+            extra.fileId = extra.id;
+            extra.fileName = inv.fileName + " · 第" + (i + 1) + "张";
+            extra.filePath = inv.filePath;
+            extra.mimeType = inv.mimeType;
+            out.drafts.get(i).applyTo(extra);
+            extra.ocrProvider = inv.ocrProvider;
+            invoices.add(extra);
+        }
+        host.store().addOcrRecord(rec);
+        activeInvoiceIndex = invoices.indexOf(inv);
+        if (activeInvoiceIndex < 0) activeInvoiceIndex = invoices.size() - 1;
+        fillExpenseFromInvoice(inv);
+        renderInvoiceRows();
+        boolean matched = inv.qrRaw == null || inv.qrRaw.isEmpty() || crossCheckQr(inv);
+        host.toast("识别完成：" + first.summary() + "，已填入上方输入区", false);
+        if (errInvZone != null) errInvZone.setVisibility(View.GONE);
+        if (matched) verifyScannedInvoice(inv);
+        for (int i = 1; i < out.drafts.size(); i++) {
+            InvoiceItem extra = invoices.get(invoices.size() - out.drafts.size() + i);
+            fillExpenseFromInvoice(extra);
+            if (extra.qrRaw == null || extra.qrRaw.isEmpty() || qrMismatch(extra) == null) {
+                verifyScannedInvoice(extra);
+            }
+        }
+    }
+
+    /** 识别成功后把金额、日期直接带入上方费用明细。 */
+    private void fillExpenseFromInvoice(InvoiceItem inv) {
+        if (inv == null || inv.amount == null || inv.amount <= 0) return;
+        if ("TRAVEL_APPLY".equals(type)) return;
+        ExpenseItem target = null;
+        for (ExpenseItem e : expenses) {
+            if (e.amount == null && (e.occurredOn == null || e.occurredOn.isEmpty())) {
+                target = e;
+                break;
+            }
+        }
+        if (target == null) {
+            target = new ExpenseItem(inv.invoiceType != null && inv.invoiceType.contains("TRAIN")
+                    ? "TRANSPORT" : "LODGING", "", null, "");
+            expenses.add(target);
+        } else if (inv.invoiceType != null && inv.invoiceType.contains("TRAIN")) {
+            target.expenseTypeCode = "TRANSPORT";
+        } else if (target.expenseTypeCode == null || target.expenseTypeCode.isEmpty()
+                || "TRANSPORT".equals(target.expenseTypeCode)) {
+            target.expenseTypeCode = "LODGING";
+        }
+        target.amount = inv.amount;
+        if (inv.issueDate != null && !inv.issueDate.isEmpty()) target.occurredOn = inv.issueDate;
+        if (target.remark == null || target.remark.trim().isEmpty()) {
+            target.remark = inv.invoiceNo == null || inv.invoiceNo.isEmpty() ? "发票" : "票号 " + inv.invoiceNo;
+        }
+        renderExpenseRows();
+        syncTotalAmount();
+    }
+
+    private void startQrScan() {
+        host.scanInvoiceQr((raw, error) -> {
+            if (error != null) {
+                host.toast(error, true);
+                return;
+            }
+            InvoiceQrParser.QrResult qr = InvoiceQrParser.parse(raw);
+            if (!qr.valid) {
+                host.toast(qr.hint.isEmpty() ? "无法识别的二维码" : qr.hint, true);
+                return;
+            }
+            InvoiceItem target = null;
+            for (InvoiceItem inv : invoices) {
+                if (inv.invoiceNo == null || inv.invoiceNo.isEmpty()) {
+                    target = inv;
+                    break;
+                }
+            }
+            if (target == null) {
+                target = new InvoiceItem();
+                target.id = System.currentTimeMillis();
+                target.fileId = target.id;
+                target.fileName = "扫码发票 " + qr.number;
+                target.ocrStatus = "MANUAL";
+                invoices.add(target);
+            }
+            activeInvoiceIndex = invoices.indexOf(target);
+            target.source = "SCAN";
+            target.qrRaw = qr.raw;
+            if (!qr.code.isEmpty()) target.invoiceCode = qr.code;
+            if (!qr.number.isEmpty()) target.invoiceNo = qr.number;
+            if (!qr.date.isEmpty()) target.issueDate = qr.date;
+            if (!qr.checkCode.isEmpty()) target.checkCode = qr.checkCode;
+            if (qr.amount != null) target.amount = qr.amount;
+            String kindLabel = InvoiceQrParser.kindLabel(qr.kind);
+            if (!kindLabel.isEmpty()) {
+                target.typeLabel = kindLabel;
+                target.invoiceType = kindLabel.contains("铁路") ? "TRAIN" : "E_INVOICE";
+            }
+            if (target.isFullElectronic()) target.invoiceCode = "";
+            fillExpenseFromInvoice(target);
+            renderInvoiceRows();
+            if (errInvZone != null) errInvZone.setVisibility(View.GONE);
+            boolean matched = crossCheckQr(target);
+            if (matched) verifyScannedInvoice(target);
+        });
+    }
+
+    /** 扫码填入后立刻按二维码要素向税局验真，避免只做票面比对。 */
+    private void verifyScannedInvoice(final InvoiceItem inv) {
+        if (inv == null) return;
+        if (!OcrConfig.ready(getContext())) {
+            host.toast("二维码已填入。未配置腾讯云密钥，暂不能向税局验真", true);
+            return;
+        }
+        if (inv.invoiceNo == null || inv.invoiceNo.trim().isEmpty()
+                || inv.issueDate == null || inv.issueDate.trim().isEmpty()) {
+            host.toast("二维码缺少票号或开票日期，无法验真", true);
+            return;
+        }
+        host.toast("正在按二维码向税局验真…", false);
+        final Context ctx = getContext();
+        final String code = inv.invoiceCode;
+        final String number = inv.invoiceNo;
+        final String date = inv.issueDate;
+        final String check = inv.checkCode;
+        final Double amountParam = TencentOcrClient.verifyAmountParam(
+                inv.amount, inv.pretaxAmount, inv.typeLabel, inv.isFullElectronic());
+        AppExecutors.io(() -> {
+            TencentOcrClient.VerifyResult r;
+            try {
+                r = TencentOcrClient.verifyInvoice(
+                        OcrConfig.secretId(ctx), OcrConfig.secretKey(ctx),
+                        code, number, date, check, amountParam);
+            } catch (Exception e) {
+                r = new TencentOcrClient.VerifyResult(false,
+                        e.getMessage() == null ? "验真失败" : e.getMessage(), "", "");
+            }
+            final TencentOcrClient.VerifyResult res = r;
+            AppExecutors.main(() -> {
+                if (!isAttachedToWindow()) return;
+                inv.verifyStatus = res.pass ? "SUCCESS" : "FAILED";
+                inv.verifyMessage = res.message;
+                if (res.pass) {
+                    if (res.seller != null && !res.seller.isEmpty()) inv.sellerName = res.seller;
+                    if (res.buyer != null && !res.buyer.isEmpty()) inv.buyerName = res.buyer;
+                    if (res.typeLabel != null && !res.typeLabel.isEmpty()
+                            && (inv.typeLabel == null || inv.typeLabel.isEmpty())) {
+                        inv.typeLabel = res.typeLabel;
+                    }
+                }
+                renderInvoiceRows();
+                host.toast(res.pass ? "二维码验真通过：" + res.message : "二维码验真未通过：" + res.message,
+                        !res.pass);
+            });
+        });
+    }
+
+    private void recheckQrIfAny(InvoiceItem inv) {
+        if (inv == null || inv.qrRaw == null || inv.qrRaw.isEmpty()) return;
+        crossCheckQr(inv);
+    }
+
+    private String qrMismatch(InvoiceItem inv) {
+        if (inv == null || inv.qrRaw == null || inv.qrRaw.isEmpty()) return null;
+        InvoiceQrParser.QrResult qr = InvoiceQrParser.parse(inv.qrRaw);
+        if (!qr.valid) return null;
+        List<String> diffs = new ArrayList<>();
+        if (!qr.number.isEmpty() && inv.invoiceNo != null && !inv.invoiceNo.isEmpty()
+                && !qr.number.equals(inv.invoiceNo.trim())) {
+            diffs.add("票号 " + inv.invoiceNo + " ≠ 二维码 " + qr.number);
+        }
+        if (qr.amount != null && inv.amount != null && Math.abs(qr.amount - inv.amount) > 0.01) {
+            diffs.add("金额 " + Models.money(inv.amount) + " ≠ 二维码 " + Models.money(qr.amount));
+        }
+        return diffs.isEmpty() ? null : "票面与二维码不符：" + android.text.TextUtils.join("；", diffs);
+    }
+
+    private boolean crossCheckQr(InvoiceItem inv) {
+        if (inv.qrRaw == null || inv.qrRaw.isEmpty()) return true;
+        String mismatch = qrMismatch(inv);
+        if (mismatch == null) {
+            if ("FAILED".equals(inv.verifyStatus)) {
+                inv.verifyStatus = "";
+                inv.verifyMessage = "";
+                renderInvoiceRows();
+            }
+            if (invoiceRowsAttached()) host.toast("票面与二维码一致，校验通过", false);
+            return true;
+        }
+        inv.verifyStatus = "FAILED";
+        inv.verifyMessage = mismatch;
+        if (invoiceRowsAttached()) {
+            renderInvoiceRows();
+            host.toast(mismatch, true);
+        }
+        return false;
+    }
+
+    private boolean invoiceRowsAttached() {
+        return (invRowsBox != null && invRowsBox.isAttachedToWindow())
+                || (invInputBox != null && invInputBox.isAttachedToWindow());
+    }
+
+    private String invoiceStatusText(InvoiceItem inv) {
+        StringBuilder sb = new StringBuilder();
+        if ("PENDING".equals(inv.ocrStatus)) {
+            sb.append("识别中…");
+        } else if ("SUCCESS".equals(inv.ocrStatus)) {
+            sb.append("OCR 已识别");
+        } else if ("FAILED".equals(inv.ocrStatus)) {
+            sb.append("识别失败，已转手工填写");
+        } else {
+            sb.append("SCAN".equals(inv.source) ? "扫码填入" : "手工填写");
+        }
+        if (inv.ocrProvider != null && !inv.ocrProvider.isEmpty()) {
+            sb.append(" · ").append(inv.ocrProvider);
+        }
+        Double rawAmt = TencentOcrClient.parseMoney(inv.ocrRawAmount);
+        if (rawAmt != null && inv.amount != null && Math.abs(inv.amount - rawAmt) > 0.001) {
+            sb.append(" · 原识别值 ").append(inv.ocrRawAmount);
+        }
+        if ("FAILED".equals(inv.verifyStatus) && inv.verifyMessage != null && !inv.verifyMessage.isEmpty()) {
+            sb.append("\n⚠ ").append(inv.verifyMessage);
+        } else if ("SUCCESS".equals(inv.verifyStatus)) {
+            sb.append(" · 已验真");
+        }
+        return sb.toString();
+    }
+
+    private int invoiceStatusColor(InvoiceItem inv) {
+        if ("FAILED".equals(inv.ocrStatus) || "FAILED".equals(inv.verifyStatus)) return Models.RED;
+        if ("SUCCESS".equals(inv.ocrStatus)) return Models.GREEN;
+        if ("PENDING".equals(inv.ocrStatus)) return Models.ORANGE;
+        return Models.INK_3;
     }
 
     private void renderStep4() {
@@ -1231,6 +1729,33 @@ public class WizardPage extends LinearLayout {
                 errInvZone.setVisibility(View.VISIBLE);
             }
             errs.add("发票");
+        } else {
+            List<String> invErrs = new ArrayList<>();
+            for (int i = 0; i < invoices.size(); i++) {
+                InvoiceItem inv = invoices.get(i);
+                String missing = inv.missingField();
+                if (!missing.isEmpty()) invErrs.add("第 " + (i + 1) + " 张缺" + missing);
+                AppStore.InvoiceHit hit = host.store().findInvoiceOwner(
+                        inv.invoiceCode, inv.invoiceNo, editClaimId == null ? -1L : editClaimId);
+                if (hit != null) {
+                    invErrs.add("第 " + (i + 1) + " 张发票 " + inv.invoiceNo + " 已被 " + hit.describe() + " 占用");
+                }
+                String mismatch = qrMismatch(inv);
+                if (mismatch != null) {
+                    inv.verifyStatus = "FAILED";
+                    inv.verifyMessage = mismatch;
+                    invErrs.add("第 " + (i + 1) + " 张" + mismatch);
+                }
+            }
+            if (!invErrs.isEmpty()) {
+                if (errInvZone != null) {
+                    errInvZone.setText("! " + android.text.TextUtils.join("\n! ", invErrs));
+                    errInvZone.setVisibility(View.VISIBLE);
+                }
+                errs.add("发票：" + invErrs.get(0));
+            } else if (errInvZone != null) {
+                errInvZone.setVisibility(View.GONE);
+            }
         }
         if (total <= 0) errs.add("报销金额需大于 0");
         return errs;

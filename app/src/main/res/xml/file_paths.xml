@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- 扫码拍照的临时照片目录（getExternalFilesDir("qr")） -->
+    <external-files-path name="qr_photos" path="qr/" />
+    <cache-path name="qr_cache" path="qr/" />
+    <!-- 发票附件持久化目录（filesDir/invoices），用于单据详情里用外部应用打开 PDF 等附件 -->
+    <files-path name="invoice_files" path="invoices/" />
+    <!-- 导出的报销单 PDF 落在 getExternalFilesDir(Documents)，供「打开 / 分享」用 -->
+    <external-files-path name="export_docs" path="Documents/" />
+    <cache-path name="cache_root" path="." />
+</paths>

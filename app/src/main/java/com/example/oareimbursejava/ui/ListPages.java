@@ -569,10 +569,17 @@ public final class ListPages {
         public void render() {
             Context ctx = getContext();
             rowsBox.removeAllViews();
-            List<OcrResultRow> list = host.store().loadOcrDebugRows();
+            List<Models.OcrRecord> list = host.store().readOcrRecords();
+            if (list.isEmpty()) {
+                rowsBox.addView(UiKit.text(ctx,
+                        "还没有识别记录。到「发起报销」上传一张发票，或从侧栏「票据识别」试识别一次，这里就会有留痕。",
+                        12.5f, Models.INK_3, false));
+                return;
+            }
             for (int i = 0; i < list.size(); i++) {
-                OcrResultRow r = list.get(i);
-                Models.StatusInfo st = Models.OCR_STATUS.getOrDefault(r.status, new Models.StatusInfo(r.status, "gray"));
+                Models.OcrRecord r = list.get(i);
+                boolean ok = "SUCCESS".equals(r.status);
+                String colorKey = ok ? "green" : ("FAILED".equals(r.status) ? "red" : "gray");
                 LinearLayout card = new LinearLayout(ctx);
                 card.setOrientation(LinearLayout.VERTICAL);
                 card.setBackground(UiKit.roundBg(ctx, Models.SUBTLE, Models.LINE, 1f, 8f));
@@ -581,21 +588,25 @@ public final class ListPages {
                 LinearLayout top = new LinearLayout(ctx);
                 top.setOrientation(LinearLayout.HORIZONTAL);
                 top.setGravity(Gravity.CENTER_VERTICAL);
-                TextView idTv = UiKit.text(ctx, r.attachmentId, 12.5f, Models.INK, true);
-                idTv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+                TextView idTv = UiKit.text(ctx, r.fileName.isEmpty() ? "发票附件" : r.fileName, 12.5f, Models.INK, true);
                 top.addView(idTv, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
-                top.addView(UiKit.tag(ctx, st.label, st.colorKey));
+                top.addView(UiKit.tag(ctx, ok ? "识别成功" : ("FAILED".equals(r.status) ? "识别失败" : "识别中"), colorKey));
                 card.addView(top);
 
-                String meta = r.provider + " · 票号：" + r.invoiceNo
-                        + " · 金额：" + (r.amount != null ? Models.money(r.amount) : "—");
-                TextView mTv = UiKit.text(ctx, meta, 12f, Models.INK_2, false);
+                StringBuilder meta = new StringBuilder();
+                meta.append(r.provider.isEmpty() ? "本机" : r.provider);
+                meta.append(" · 票号：").append(r.invoiceNo.isEmpty() ? "—" : r.invoiceNo);
+                meta.append(" · 票种：").append(r.typeLabel.isEmpty() ? "—" : r.typeLabel);
+                meta.append(" · 耗时：").append(r.durationMs).append("ms");
+                if (!r.operator.isEmpty()) meta.append(" · 操作人：").append(r.operator);
+                TextView mTv = UiKit.text(ctx, meta.toString(), 12f, Models.INK_2, false);
                 LayoutParams mlp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
                 mlp.topMargin = UiKit.dp(ctx, 5);
                 card.addView(mTv, mlp);
 
-                if (r.failReason != null && !r.failReason.isEmpty()) {
-                    TextView fTv = UiKit.text(ctx, "失败说明：" + r.failReason, 12f, Models.RED, false);
+                if (!r.message.isEmpty()) {
+                    TextView fTv = UiKit.text(ctx, (ok ? "结果：" : "失败说明：") + r.message,
+                            12f, ok ? Models.INK_2 : Models.RED, false);
                     LayoutParams flp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
                     flp.topMargin = UiKit.dp(ctx, 3);
                     card.addView(fTv, flp);
