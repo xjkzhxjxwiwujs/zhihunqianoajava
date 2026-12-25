@@ -65,6 +65,8 @@ public class AppStore {
     private static final String KEY_NOTIFY = "zhx_user_notices_v1";
     private static final String KEY_OCR = "zhx_ocr_records_v1";
     private static final long BOARD_KEEP_MS = 3L * 24 * 60 * 60 * 1000;
+    /** 课程测试阶段关闭发票占用查重，同一张样例票可以反复提交。正式演示时改回 true。 */
+    public static final boolean CHECK_INVOICE_OCCUPY = false;
 
     private final Context ctx;
     private final SharedPreferences prefs;
@@ -1015,6 +1017,7 @@ public class AppStore {
      * 只检查真实提交过明细的单据，种子数据的补全发票不参与，避免误判。
      */
     public InvoiceHit findInvoiceOwner(String invoiceCode, String invoiceNo, long excludeClaimId) {
+        if (!CHECK_INVOICE_OCCUPY) return null;
         String number = invoiceNo == null ? "" : invoiceNo.trim();
         if (number.isEmpty()) return null;
         String code = invoiceCode == null ? "" : invoiceCode.trim();
@@ -1085,7 +1088,7 @@ public class AppStore {
         ClaimDetail detail = buildDetail(todo);
         boolean isFinNode = "FINANCE".equals(todo.currentNode) && user != null && user.isFinance() && !"TRAVEL_APPLY".equals(todo.claimType);
 
-        if ("pass".equals(action) && isFinNode) {
+        if (CHECK_INVOICE_OCCUPY && "pass".equals(action) && isFinNode) {
             for (InvoiceItem inv : detail.invoices) {
                 if (!"CONFIRMED".equals(inv.confirmStatus)) {
                     return new DecideResult(false, "财务节点通过前，请先逐张点击「确认占用」所有发票");

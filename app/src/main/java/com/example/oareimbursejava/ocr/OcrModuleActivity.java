@@ -20,6 +20,10 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+
 import com.example.oareimbursejava.data.AppStore;
 import com.example.oareimbursejava.model.Models;
 import com.example.oareimbursejava.ui.UiKit;
@@ -62,10 +66,24 @@ public class OcrModuleActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         store = new AppStore(this);
-        setContentView(build());
+        View root = build();
+        setContentView(root);
+        applySafeInsets(root);
         secretIdEt.setText(OcrConfig.secretId(this));
         secretKeyEt.setText(OcrConfig.secretKey(this));
         refreshCloudText();
+    }
+
+    /** 让出状态栏和挖孔，避免左上角「返回」被系统栏挡住点不到。 */
+    private void applySafeInsets(View root) {
+        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            int types = WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout();
+            Insets bars = insets.getInsets(types);
+            Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+            v.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom));
+            return insets;
+        });
+        ViewCompat.requestApplyInsets(root);
     }
 
     @Override
@@ -87,8 +105,12 @@ public class OcrModuleActivity extends Activity {
         top.setBackgroundColor(Models.CARD);
         top.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 8), UiKit.dp(this, 12), UiKit.dp(this, 8));
         TextView back = UiKit.text(this, "返回", 14f, Models.PRIMARY, true);
-        back.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 8), UiKit.dp(this, 8), UiKit.dp(this, 8));
+        back.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 10), UiKit.dp(this, 12), UiKit.dp(this, 10));
+        back.setMinWidth(UiKit.dp(this, 56));
+        back.setMinHeight(UiKit.dp(this, 40));
+        back.setGravity(Gravity.CENTER);
         back.setClickable(true);
+        back.setFocusable(true);
         back.setOnClickListener(v -> finish());
         top.addView(back);
         TextView title = UiKit.serifHeading(this, "票据识别", 18f);

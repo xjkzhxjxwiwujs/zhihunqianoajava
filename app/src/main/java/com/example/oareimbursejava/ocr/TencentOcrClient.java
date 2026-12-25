@@ -517,11 +517,14 @@ public final class TencentOcrClient {
     /** 网络抖动时的最大重试次数（不含首次）与退避基数。业务错误/鉴权错误不重试。 */
     private static final int RETRY_TIMES = 2;
     private static final long RETRY_BASE_MS = 700L;
+    /** 模拟器或设备时钟偏离服务器时，用腾讯云返回的 server time 校正后续签名。 */
+    private static volatile long clockOffsetSec = 0L;
 
     /**
      * 统一发请求。只对“网络层失败”（连不上、超时、读空）做重试，
      * 腾讯云返回的业务错误会由 responseOrThrow 抛 IllegalStateException，不在这里重试，
      * 避免把鉴权失败、QPS 超限这类确定性错误放大成雪崩。
+     * 签名过期是例外：模拟器时钟经常不准，按服务器时间校正后再签一次。
      */
     private static String call(String secretId, String secretKey, String action, String payload) throws Exception {
         Exception last = null;
@@ -535,7 +538,13 @@ public final class TencentOcrClient {
                 }
             }
             try {
-                return callOnce(secretId, secretKey, action, payload);
+                String raw = callOnce(secretId, secretKey, action, payload);
+                Long serverTime = signatureExpireServerTime(raw);
+                if (serverTime != null) {
+                    clockOffsetSec = serverTime - System.currentTimeMillis() / 1000L;
+                    raw = callOnce(secretId, secretKey, action, payload);
+                }
+                return raw;
             } catch (IllegalStateException e) {
                 throw e;                       // 业务错误，直接上抛
             } catch (java.io.IOException e) {
@@ -545,8 +554,25 @@ public final class TencentOcrClient {
         throw last == null ? new IllegalStateException("网络请求失败") : last;
     }
 
+    private static long nowSeconds() {
+        return System.currentTimeMillis() / 1000L + clockOffsetSec;
+    }
+
+    private static Long signatureExpireServerTime(String raw) {
+        if (raw == null || !raw.contains("SignatureExpire")) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("server time\\s+(\\d{9,12})")
+                .matcher(raw);
+        if (!m.find()) return null;
+        try {
+            return Long.parseLong(m.group(1));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private static String callOnce(String secretId, String secretKey, String action, String payload) throws Exception {
-        long timestamp = System.currentTimeMillis() / 1000L;
+        long timestamp = nowSeconds();
         String date = utcDate(timestamp);
         String authorization = sign(secretId, secretKey, payload, timestamp, date);
 
