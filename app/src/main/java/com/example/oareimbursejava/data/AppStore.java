@@ -21,6 +21,7 @@ import com.example.oareimbursejava.model.Models.ExpenseItem;
 import com.example.oareimbursejava.model.Models.InvoiceItem;
 import com.example.oareimbursejava.model.Models.LegItem;
 import com.example.oareimbursejava.model.Models.NotifyItem;
+import com.example.oareimbursejava.model.Models.OcrRecord;
 import com.example.oareimbursejava.model.Models.OcrResultRow;
 import com.example.oareimbursejava.model.Models.PersonItem;
 import com.example.oareimbursejava.model.Models.ProjectItem;
@@ -54,6 +55,7 @@ public class AppStore {
     private static final String KEY_PAYEE_PREFIX = "zhx_payee_";
     private static final String KEY_TOUR_PREFIX = "zhx_tour_v1_";
     private static final String KEY_NOTIFY = "zhx_user_notices_v1";
+    private static final String KEY_OCR = "zhx_ocr_records_v1";
     private static final long BOARD_KEEP_MS = 3L * 24 * 60 * 60 * 1000;
 
     private final Context ctx;
@@ -247,6 +249,32 @@ public class AppStore {
             }
             return detailsCache;
         }
+    }
+
+    /* ---------------- OCR 识别记录 ---------------- */
+
+    public void addOcrRecord(OcrRecord rec) {
+        if (rec == null) return;
+        if (rec.id <= 0) rec.id = System.currentTimeMillis();
+        if (rec.createdAt == null || rec.createdAt.isEmpty()) rec.createdAt = Models.fmtNow();
+        List<OcrRecord> list = readOcrRecords();
+        list.add(0, rec);
+        while (list.size() > 60) list.remove(list.size() - 1);
+        JSONArray arr = new JSONArray();
+        for (OcrRecord r : list) arr.put(r.toJson());
+        prefs.edit().putString(KEY_OCR, arr.toString()).apply();
+    }
+
+    public List<OcrRecord> readOcrRecords() {
+        List<OcrRecord> list = new ArrayList<>();
+        try {
+            JSONArray arr = new JSONArray(prefs.getString(KEY_OCR, "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o != null) list.add(OcrRecord.fromJson(o));
+            }
+        } catch (Exception ignored) {}
+        return list;
     }
 
     public void saveDetailExtra(long claimId, ClaimDetail detail) {

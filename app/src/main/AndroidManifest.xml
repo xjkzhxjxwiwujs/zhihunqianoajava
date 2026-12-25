@@ -25,11 +25,26 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- 票据识别模块独立入口，不放入启动器，也不从报销页面跳入。 -->
+        <!-- 票据识别模块独立入口，可从侧栏「票据识别」进入。 -->
         <activity
             android:name=".ocr.OcrModuleActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <!-- 发票二维码扫描：优先本地解码（ZXing），拍照走系统相机 Intent，不申请 CAMERA 权限。 -->
+        <activity
+            android:name=".ocr.QrScanActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
         <!-- 手写签批、生物识别均为独立测试页，不从报销流程进入。 -->
         <activity
             android:name=".sign.SignatureLabActivity"
