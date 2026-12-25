@@ -1,5 +1,6 @@
 package com.example.oareimbursejava.ui;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -36,6 +37,13 @@ public class ClaimDetailDrawer extends FrameLayout {
     private Long openClaimId;
     private Long openTodoId;
 
+    /** 验真要走网络，统一串行执行，避免连点触发 QPS 限流。 */
+    private static final java.util.concurrent.ExecutorService VERIFY_POOL =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    /** 抽屉开合序号：用于丢弃过期的关闭动画回调，避免吞掉下一次点击。 */
+    private int animSeq = 0;
+    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+
     public ClaimDetailDrawer(Context ctx, Host host) {
         super(ctx);
         this.host = host;
@@ -64,14 +72,27 @@ public class ClaimDetailDrawer extends FrameLayout {
         return getVisibility() == View.VISIBLE;
     }
 
+    /**
+     * 关闭抽屉：立即隐藏，不做滑出动画。
+     * 之前滑出动画要 220ms 才隐藏，这段时间遮罩还盖在列表上，
+     * 用户点下一张卡片会被遮罩吃掉——表现为"第一下点卡片没反应"。
+     */
     public void close() {
         if (getVisibility() != View.VISIBLE) return;
+        animSeq++;                        // 作废尚未完成的动画回调
+        drawerPanel.animate().cancel();
         View mask = getChildAt(0);
-        UiMotion.slideOutEnd(mask, drawerPanel, () -> {
-            setVisibility(View.GONE);
-            openClaimId = null;
-            openTodoId = null;
-        });
+        if (mask != null) {
+            mask.animate().cancel();
+            mask.setAlpha(1f);
+            mask.setClickable(true);
+        }
+        drawerPanel.setTranslationX(0f);
+        setClickable(true);
+        drawerPanel.setClickable(true);
+        setVisibility(View.GONE);
+        openClaimId = null;
+        openTodoId = null;
     }
 
     public void openClaim(long claimId) {
@@ -100,8 +121,13 @@ public class ClaimDetailDrawer extends FrameLayout {
     }
 
     private void reveal() {
+        animSeq++;                        // 作废上一轮尚未完成的关闭回调
+        View mask = getChildAt(0);
+        if (mask != null) mask.setClickable(true);
+        setClickable(true);
+        drawerPanel.setClickable(true);
         setVisibility(View.VISIBLE);
-        UiMotion.slideInEnd(getChildAt(0), drawerPanel);
+        UiMotion.slideInEnd(mask, drawerPanel);
     }
 
     private void render(ClaimDetail d, Long todoId) {
@@ -246,6 +272,7 @@ public class ClaimDetailDrawer extends FrameLayout {
                     iclp.leftMargin = UiKit.dp(ctx, 9);
                     top.addView(ic, iclp);
                     row.addView(top);
+                    addAttachmentThumb(ctx, row, inv, isFinNode);
 
                     LinearLayout act = new LinearLayout(ctx);
                     act.setOrientation(LinearLayout.HORIZONTAL);
@@ -256,31 +283,41 @@ public class ClaimDetailDrawer extends FrameLayout {
                     boolean occupied = !"PENDING".equals(inv.confirmStatus);
                     if (isFinNode) {
                         TextView verBtn = UiKit.btnGhost(ctx, "验真", true);
-                        verBtn.setOnClickListener(v -> host.toast("已跳过（验真开关关闭，演示模式）", false));
+                        verBtn.setOnClickListener(v -> runVerify(form.id, inv, todoId, verBtn));
                         act.addView(verBtn);
                     }
-                    TextView vTag = UiKit.tag(ctx, "已跳过", "gray");
+                    TextView vTag = verifyTag(ctx, inv);
                     LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
                     vlp.leftMargin = isFinNode ? UiKit.dp(ctx, 6) : 0;
                     act.addView(vTag, vlp);
+                    if ("FAILED".equals(inv.verifyStatus) && !inv.verifyMessage.isEmpty()) {
+                        TextView why = UiKit.text(ctx, inv.verifyMessage, 11f, Models.RED, false);
+                        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+                        wlp.leftMargin = UiKit.dp(ctx, 6);
+                        act.addView(why, wlp);
+                    }
 
                     View sp = new View(ctx);
                     act.addView(sp, new LinearLayout.LayoutParams(0, 1, 1f));
 
                     if (isFinNode) {
                         if (occupied) {
-                            act.addView(UiKit.tag(ctx, "已确认占用", "green"));
+                            act.addView(UiKit.tag(ctx, "占用：已确认", "green"));
+                            TextView undo = UiKit.btnGhost(ctx, "撤销", true);
+                            LayoutParams ulp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+                            ulp.leftMargin = UiKit.dp(ctx, 6);
+                            undo.setOnClickListener(v -> {
+                                host.toast(host.store().unconfirmInvoice(form.id, inv.id), false);
+                                if (todoId != null) openTodo(todoId);
+                            });
+                            act.addView(undo, ulp);
                         } else {
                             TextView cfBtn = UiKit.btnPrimary(ctx, "确认占用", true);
-                            cfBtn.setOnClickListener(v -> {
-                                String msg = host.store().confirmInvoice(form.id, inv.id);
-                                host.toast(msg, false);
-                                openTodo(todoId);
-                            });
+                            cfBtn.setOnClickListener(v -> tryConfirmInvoice(form.id, inv, todoId));
                             act.addView(cfBtn);
                         }
                     } else if (occupied) {
-                        act.addView(UiKit.tag(ctx, "已确认", "green"));
+                        act.addView(UiKit.tag(ctx, "占用：已确认", "green"));
                     }
                     row.addView(act, alp);
 
@@ -347,6 +384,9 @@ public class ClaimDetailDrawer extends FrameLayout {
                 LinearLayout.LayoutParams ftlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
                 ftlp.topMargin = UiKit.dp(ctx, 6);
                 opBox.addView(finTip, ftlp);
+
+                // 底部固定放一条"发票占用确认"操作条：抽屉内容再长也能直接点，不用往上滚
+                opBox.addView(buildFinanceInvoiceBar(ctx, d, todoId));
             }
             drawerPanel.addView(opBox);
         } else {
@@ -371,6 +411,7 @@ public class ClaimDetailDrawer extends FrameLayout {
                 try {
                     File f = host.store().exportClaimPdf(form.id);
                     host.toast("PDF 已导出\n" + f.getAbsolutePath(), false);
+                    askOpenPdf(f);
                 } catch (Exception e) {
                     host.toast("导出失败：" + e.getMessage(), true);
                 }
@@ -391,6 +432,287 @@ public class ClaimDetailDrawer extends FrameLayout {
             foot.addView(btns);
             drawerPanel.addView(foot);
         }
+    }
+
+    /** 发票附件复看（P1-OCR-03） */
+
+    /**
+     * 财务节点的底部"发票占用"操作条：逐张列出票号 + 验真 + 确认占用。
+     * 放在固定底栏里，票面预览再长也不会把按钮挤出可视区（M4 回归发现的问题）。
+     */
+    private View buildFinanceInvoiceBar(Context ctx, ClaimDetail d, Long todoId) {
+        LinearLayout box = new LinearLayout(ctx);
+        box.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        blp.topMargin = UiKit.dp(ctx, 8);
+        box.setLayoutParams(blp);
+
+        if (d.invoices == null || d.invoices.isEmpty()) return box;
+
+        for (int i = 0; i < d.invoices.size(); i++) {
+            InvoiceItem inv = d.invoices.get(i);
+            LinearLayout line = new LinearLayout(ctx);
+            line.setOrientation(LinearLayout.HORIZONTAL);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setBackground(UiKit.roundBg(ctx, Models.CARD, Models.LINE, 1f, 8f));
+            line.setPadding(UiKit.dp(ctx, 8), UiKit.dp(ctx, 6), UiKit.dp(ctx, 8), UiKit.dp(ctx, 6));
+
+            String no = inv.invoiceNo == null || inv.invoiceNo.isEmpty() ? ("发票 " + (i + 1)) : inv.invoiceNo;
+            TextView noTv = UiKit.text(ctx, no, 11.5f, Models.INK, true);
+            noTv.setSingleLine(true);
+            line.addView(noTv, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView vTag = verifyTag(ctx, inv);
+            LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+            vlp.leftMargin = UiKit.dp(ctx, 4);
+            line.addView(vTag, vlp);
+
+            TextView verBtn = UiKit.btnGhost(ctx, "验真", true);
+            verBtn.setOnClickListener(v -> runVerify(d.form.id, inv, todoId, verBtn));
+            LinearLayout.LayoutParams vblp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+            vblp.leftMargin = UiKit.dp(ctx, 6);
+            line.addView(verBtn, vblp);
+
+            if (!"PENDING".equals(inv.confirmStatus)) {
+                line.addView(UiKit.tag(ctx, "占用：已确认", "green"));
+                TextView undo = UiKit.btnGhost(ctx, "撤销", true);
+                LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+                ulp.leftMargin = UiKit.dp(ctx, 6);
+                undo.setOnClickListener(v -> {
+                    host.toast(host.store().unconfirmInvoice(d.form.id, inv.id), false);
+                    if (todoId != null) openTodo(todoId);
+                });
+                line.addView(undo, ulp);
+            } else {
+                TextView cfBtn = UiKit.btnPrimary(ctx, "确认占用", true);
+                cfBtn.setOnClickListener(v -> tryConfirmInvoice(d.form.id, inv, todoId));
+                LinearLayout.LayoutParams cblp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+                cblp.leftMargin = UiKit.dp(ctx, 6);
+                line.addView(cfBtn, cblp);
+            }
+
+            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            if (i > 0) llp.topMargin = UiKit.dp(ctx, 6);
+            box.addView(line, llp);
+        }
+        return box;
+    }
+
+    /**
+     * 发票卡片里补一张附件缩略图：重启 App 后仍能从单据里复看原始票面。
+     *
+     * @param compact 财务节点传 true：票面压成一行小图 + 提示，避免整块预览把
+     *                「验真 / 确认占用」按钮挤出首屏（评审最容易在这一步卡住）。
+     */
+    private void addAttachmentThumb(Context ctx, LinearLayout row, InvoiceItem inv, boolean compact) {
+        if (inv.filePath == null || inv.filePath.trim().isEmpty()) return;
+        File f = new File(inv.filePath);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        lp.topMargin = UiKit.dp(ctx, 8);
+        if (!f.exists() || f.length() <= 0) {
+            row.addView(UiKit.text(ctx, "附件已丢失：" + safeName(inv), 11f, Models.RED, false), lp);
+            return;
+        }
+        String mime = inv.mimeType == null ? "" : inv.mimeType.toLowerCase();
+        String lower = f.getName().toLowerCase();
+        boolean image = mime.startsWith("image/") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")
+                || lower.endsWith(".png") || lower.endsWith(".webp") || lower.endsWith(".bmp");
+        if (!image) {
+            TextView open = UiKit.btnGhost(ctx, "查看附件 " + safeName(inv), true);
+            open.setOnClickListener(v -> openAttachment(ctx, inv, f));
+            row.addView(open, lp);
+            return;
+        }
+        android.widget.ImageView iv = new android.widget.ImageView(ctx);
+        iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        iv.setAdjustViewBounds(true);
+        android.graphics.Bitmap bm = decodeSampled(f, 900);
+        if (bm == null) {
+            row.addView(UiKit.text(ctx, "附件存在但无法预览：" + safeName(inv), 11f, Models.ORANGE, false), lp);
+            return;
+        }
+        iv.setImageBitmap(bm);
+        iv.setBackground(UiKit.roundBg(ctx, Models.BG, Models.LINE, 1f, 8f));
+        iv.setPadding(UiKit.dp(ctx, 4), UiKit.dp(ctx, 4), UiKit.dp(ctx, 4), UiKit.dp(ctx, 4));
+        iv.setOnClickListener(v -> showAttachmentDialog(ctx, f));
+        if (compact) {
+            iv.setAdjustViewBounds(false);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, UiKit.dp(ctx, 74));
+            slp.topMargin = UiKit.dp(ctx, 6);
+            row.addView(iv, slp);
+            TextView more = UiKit.text(ctx, "点票面看大图", 11f, Models.INK_3, false);
+            LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+            mlp.topMargin = UiKit.dp(ctx, 3);
+            row.addView(more, mlp);
+            return;
+        }
+        row.addView(iv, lp);
+    }
+
+    private String safeName(InvoiceItem inv) {
+        if (inv.fileName != null && !inv.fileName.trim().isEmpty()) return inv.fileName;
+        if (inv.filePath != null) {
+            int p = inv.filePath.lastIndexOf('/');
+            if (p >= 0 && p + 1 < inv.filePath.length()) return inv.filePath.substring(p + 1);
+        }
+        return "发票附件";
+    }
+
+    private android.graphics.Bitmap decodeSampled(File f, int maxSide) {
+        try {
+            android.graphics.BitmapFactory.Options probe = new android.graphics.BitmapFactory.Options();
+            probe.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), probe);
+            int sample = 1;
+            int side = Math.max(probe.outWidth, probe.outHeight);
+            while (side / sample > maxSide * 2) sample *= 2;
+            android.graphics.BitmapFactory.Options opt = new android.graphics.BitmapFactory.Options();
+            opt.inSampleSize = sample;
+            return android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), opt);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 全屏黑底看图，点任意处关闭。 */
+    private void showAttachmentDialog(Context ctx, File f) {
+        android.app.Dialog dlg = new android.app.Dialog(ctx, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        FrameLayout wrap = new FrameLayout(ctx);
+        wrap.setBackgroundColor(0xFF000000);
+        android.widget.ImageView big = new android.widget.ImageView(ctx);
+        big.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        android.graphics.Bitmap bm = decodeSampled(f, 2000);
+        if (bm != null) big.setImageBitmap(bm);
+        wrap.addView(big, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        TextView close = UiKit.text(ctx, "✕ 关闭", 13f, Color.WHITE, true);
+        close.setPadding(UiKit.dp(ctx, 14), UiKit.dp(ctx, 10), UiKit.dp(ctx, 14), UiKit.dp(ctx, 10));
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        clp.gravity = Gravity.TOP | Gravity.RIGHT;
+        clp.topMargin = UiKit.dp(ctx, 26);
+        clp.rightMargin = UiKit.dp(ctx, 8);
+        close.setOnClickListener(v -> dlg.dismiss());
+        wrap.addView(close, clp);
+        wrap.setOnClickListener(v -> dlg.dismiss());
+        dlg.setContentView(wrap);
+        dlg.show();
+    }
+
+    /** PDF 等非图片附件交给系统应用打开。 */
+    private void openAttachment(Context ctx, InvoiceItem inv, File f) {
+        try {
+            android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(
+                    ctx, ctx.getPackageName() + ".fileprovider", f);
+            android.content.Intent it = new android.content.Intent(android.content.Intent.ACTION_VIEW);
+            String mime = (inv.mimeType == null || inv.mimeType.trim().isEmpty()) ? "*/*" : inv.mimeType;
+            it.setDataAndType(uri, mime);
+            it.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            ctx.startActivity(it);
+        } catch (Throwable t) {
+            host.toast("没有能打开该附件的应用，附件位置：" + f.getName(), true);
+        }
+    }
+
+    /* ---------------- 发票验真（P2-OCR-11） ---------------- */
+
+    /**
+     * 确认占用前的验真把关：验真未通过直接拦；尚未验真弹二次确认，
+     * 避免"一次不点验真就把票占掉"（自制演示票税局查不到，允许人工确认继续）。
+     */
+    private void tryConfirmInvoice(long claimId, InvoiceItem inv, Long todoId) {
+        if ("FAILED".equals(inv.verifyStatus)) {
+            host.toast("这张发票验真未通过，不能确认占用", true);
+            return;
+        }
+        if ("SUCCESS".equals(inv.verifyStatus)) {
+            doConfirmOccupied(claimId, inv, todoId);
+            return;
+        }
+        new AlertDialog.Builder(getContext())
+                .setTitle("这张发票还没验真")
+                .setMessage("票号 " + (inv.invoiceNo == null || inv.invoiceNo.isEmpty() ? "—" : inv.invoiceNo)
+                        + "\n\n建议先点「验真」，由税局核验票面真伪后再确认占用。"
+                        + "\n自制演示票在税局查不到，可选「仍要占用」继续走流程。")
+                .setPositiveButton("仍要占用", (d, w) -> doConfirmOccupied(claimId, inv, todoId))
+                .setNegativeButton("去验真", null)
+                .show();
+    }
+
+    private void doConfirmOccupied(long claimId, InvoiceItem inv, Long todoId) {
+        String msg = host.store().confirmInvoice(claimId, inv.id);
+        host.toast(msg, false);
+        if (todoId != null) openTodo(todoId);
+    }
+
+    /** 财务在确认占用前先验真：税局返回一致才算通过，结果回写单据。 */
+    private void runVerify(long claimId, InvoiceItem inv, Long todoId, TextView btn) {
+        if (!com.example.oareimbursejava.ocr.OcrConfig.ready(getContext())) {
+            host.toast("未配置腾讯云密钥，无法验真；可在侧栏「票据识别」里配置", true);
+            return;
+        }
+        if (inv.invoiceNo == null || inv.invoiceNo.trim().isEmpty()) {
+            host.toast("这张发票没有票号，无法验真", true);
+            return;
+        }
+        if (inv.issueDate == null || inv.issueDate.trim().isEmpty()) {
+            host.toast("这张发票没有开票日期，无法验真", true);
+            return;
+        }
+        btn.setEnabled(false);
+        btn.setAlpha(0.5f);
+        host.toast("正在向税局查验…", false);
+        final Context ctx = getContext();
+        final String code = inv.invoiceCode;
+        final String number = inv.invoiceNo;
+        final String date = inv.issueDate;
+        final String check = inv.checkCode;
+        final Double pretax = com.example.oareimbursejava.ocr.TencentOcrClient.verifyAmountParam(
+                inv.amount, inv.pretaxAmount, inv.typeLabel, inv.isFullElectronic());
+        VERIFY_POOL.execute(() -> {
+            com.example.oareimbursejava.ocr.TencentOcrClient.VerifyResult r;
+            try {
+                r = com.example.oareimbursejava.ocr.TencentOcrClient.verifyInvoice(
+                        com.example.oareimbursejava.ocr.OcrConfig.secretId(ctx),
+                        com.example.oareimbursejava.ocr.OcrConfig.secretKey(ctx),
+                        code, number, date, check, pretax);
+            } catch (Exception e) {
+                r = new com.example.oareimbursejava.ocr.TencentOcrClient.VerifyResult(
+                        false, e.getMessage() == null ? "验真失败" : e.getMessage(), "", "");
+            }
+            final com.example.oareimbursejava.ocr.TencentOcrClient.VerifyResult res = r;
+            ui.post(() -> {
+                if (!isShown() && getParent() == null) return;
+                host.store().markInvoiceVerified(claimId, inv.id, res.pass, res.message);
+                host.toast(res.pass ? "验真通过：" + res.message : "验真未通过：" + res.message, !res.pass);
+                if (todoId != null) openTodo(todoId);
+            });
+        });
+    }
+
+    /** 导出后给一个「打开」入口：用 FileProvider 授权给系统 PDF 阅读器，不用再去文件管理器里翻。 */
+    private void askOpenPdf(File f) {
+        new AlertDialog.Builder(getContext())
+                .setTitle("PDF 已导出")
+                .setMessage(f.getName() + "\n" + f.getAbsolutePath())
+                .setPositiveButton("打开", (d, w) -> {
+                    try {
+                        android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(
+                                getContext(), getContext().getPackageName() + ".fileprovider", f);
+                        getContext().startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW)
+                                .setDataAndType(uri, "application/pdf")
+                                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                    } catch (Exception e) {
+                        host.toast("这台设备没有能打开 PDF 的应用", true);
+                    }
+                })
+                .setNegativeButton("知道了", null)
+                .show();
+    }
+
+    /** 验真状态标签：加「验真：」前缀，避免和旁边的占用状态并排时被读成自相矛盾。 */
+    private TextView verifyTag(Context ctx, InvoiceItem inv) {
+        if ("SUCCESS".equals(inv.verifyStatus)) return UiKit.tag(ctx, "验真：已通过", "green");
+        if ("FAILED".equals(inv.verifyStatus)) return UiKit.tag(ctx, "验真：未通过", "red");
+        return UiKit.tag(ctx, "验真：未验真", "gray");
     }
 
     private void doDecide(long todoId, String action, String comment) {

@@ -219,6 +219,20 @@ public final class Models {
             return hasRole("FINANCE", "ADMIN");
         }
 
+        /**
+         * 顶栏副标题用的短角色名：按 identity 优先。
+         * 王老师既是学生单据的指导老师、数据上又挂着 APPLICANT 角色，
+         * 直接取 roles.get(0) 会显示成"申请人"，这里按身份映射。
+         */
+        public String roleShort() {
+            if ("teacher".equals(identity)) return "指导教师";
+            if ("finance".equals(identity)) return "财务";
+            if ("admin".equals(identity)) return "管理员";
+            if ("leader".equals(identity)) return hasRole("COLLEGE") ? "学院审批" : "部门领导";
+            if ("student".equals(identity)) return "申请人";
+            return roles.isEmpty() ? "" : ROLE_LABEL.getOrDefault(roles.get(0), roles.get(0));
+        }
+
         public String roleLine() {
             StringBuilder sb = new StringBuilder();
             if (deptName != null && !deptName.isEmpty()) sb.append(deptName).append(" · ");
@@ -495,13 +509,45 @@ public final class Models {
         public Long fileId;
         public String fileName = "";
         public String invoiceType = "VAT";
+        public String subType = "";        // 腾讯云 SubType，如 VatElectronicInvoiceFull
+        public String typeLabel = "";      // 票种中文名
         public String invoiceCode = "";
         public String invoiceNo = "";
         public String issueDate = "";
-        public Double amount;
+        public Double amount;              // 价税合计
+        public Double taxAmount;           // 税额
+        public Double pretaxAmount;        // 不含税金额
+        public String checkCode = "";      // 校验码后 6 位
         public String buyerName = "××大学";
+        public String sellerName = "";
+        public String sellerTaxNo = "";
         public String confirmStatus = "PENDING"; // PENDING | CONFIRMED
         public String verifyStatus = "SKIPPED";  // SKIPPED | SUCCESS | FAILED
+        public String verifyMessage = "";
+
+        /* ---- 识别链路的可审计字段（P0-OCR-07） ---- */
+        public String ocrStatus = "MANUAL";  // PENDING | SUCCESS | FAILED | MANUAL
+        public String ocrProvider = "";      // 接口名 + 耗时
+        public String ocrRawAmount = "";     // 识别原值，供审计比对
+        public String source = "MANUAL";     // OCR | SCAN | MANUAL
+        public String qrRaw = "";            // 票面/二维码原始串
+        public String filePath = "";         // 私有目录附件路径
+        public String mimeType = "";         // application/pdf / image/jpeg
+
+        public boolean isFullElectronic() {
+            return (invoiceNo != null && invoiceNo.trim().length() == 20)
+                    && (invoiceCode == null || invoiceCode.trim().isEmpty());
+        }
+
+        /** 券面要素是否齐全（全电票允许没有发票代码）。 */
+        public String missingField() {
+            if (invoiceNo == null || invoiceNo.trim().isEmpty()) return "发票号码";
+            if ((invoiceCode == null || invoiceCode.trim().isEmpty())
+                    && invoiceNo.trim().length() != 20) return "发票代码";
+            if (issueDate == null || issueDate.trim().isEmpty()) return "开票日期";
+            if (amount == null || amount <= 0) return "发票金额";
+            return "";
+        }
 
         public JSONObject toJson() {
             JSONObject o = new JSONObject();
@@ -511,13 +557,28 @@ public final class Models {
                 if (fileId != null) o.put("fileId", fileId);
                 o.put("fileName", fileName);
                 o.put("invoiceType", invoiceType);
+                o.put("subType", subType);
+                o.put("typeLabel", typeLabel);
                 o.put("invoiceCode", invoiceCode);
                 o.put("invoiceNo", invoiceNo);
                 o.put("issueDate", issueDate);
                 if (amount != null) o.put("amount", amount);
+                if (taxAmount != null) o.put("taxAmount", taxAmount);
+                if (pretaxAmount != null) o.put("pretaxAmount", pretaxAmount);
+                o.put("checkCode", checkCode);
                 o.put("buyerName", buyerName);
+                o.put("sellerName", sellerName);
+                o.put("sellerTaxNo", sellerTaxNo);
                 o.put("confirmStatus", confirmStatus);
                 o.put("verifyStatus", verifyStatus);
+                o.put("verifyMessage", verifyMessage);
+                o.put("ocrStatus", ocrStatus);
+                o.put("ocrProvider", ocrProvider);
+                o.put("ocrRawAmount", ocrRawAmount);
+                o.put("source", source);
+                o.put("qrRaw", qrRaw);
+                o.put("filePath", filePath);
+                o.put("mimeType", mimeType);
             } catch (Exception ignored) {}
             return o;
         }
@@ -529,14 +590,78 @@ public final class Models {
             if (!o.isNull("fileId")) inv.fileId = o.optLong("fileId");
             inv.fileName = o.optString("fileName", "");
             inv.invoiceType = o.optString("invoiceType", "VAT");
+            inv.subType = o.optString("subType", "");
+            inv.typeLabel = o.optString("typeLabel", "");
             inv.invoiceCode = o.optString("invoiceCode", "");
             inv.invoiceNo = o.optString("invoiceNo", "");
             inv.issueDate = o.optString("issueDate", "");
             inv.amount = o.isNull("amount") ? null : o.optDouble("amount");
+            inv.taxAmount = o.isNull("taxAmount") ? null : o.optDouble("taxAmount");
+            inv.pretaxAmount = o.isNull("pretaxAmount") ? null : o.optDouble("pretaxAmount");
+            inv.checkCode = o.optString("checkCode", "");
             inv.buyerName = o.optString("buyerName", "××大学");
+            inv.sellerName = o.optString("sellerName", "");
+            inv.sellerTaxNo = o.optString("sellerTaxNo", "");
             inv.confirmStatus = o.optString("confirmStatus", "PENDING");
             inv.verifyStatus = o.optString("verifyStatus", "SKIPPED");
+            inv.verifyMessage = o.optString("verifyMessage", "");
+            inv.ocrStatus = o.optString("ocrStatus", "MANUAL");
+            inv.ocrProvider = o.optString("ocrProvider", "");
+            inv.ocrRawAmount = o.optString("ocrRawAmount", "");
+            inv.source = o.optString("source", "MANUAL");
+            inv.qrRaw = o.optString("qrRaw", "");
+            inv.filePath = o.optString("filePath", "");
+            inv.mimeType = o.optString("mimeType", "");
             return inv;
+        }
+    }
+
+    /** OCR 识别记录（替代原先的 mock 数据，供调试台展示）。 */
+    public static class OcrRecord {
+        public long id;
+        public String fileName = "";
+        public String provider = "";
+        public String status = "PENDING";   // PENDING | SUCCESS | FAILED
+        public String invoiceNo = "";
+        public String typeLabel = "";
+        public long durationMs;
+        public String requestId = "";
+        public String message = "";
+        public String operator = "";
+        public String createdAt = "";
+
+        public JSONObject toJson() {
+            JSONObject o = new JSONObject();
+            try {
+                o.put("id", id);
+                o.put("fileName", fileName);
+                o.put("provider", provider);
+                o.put("status", status);
+                o.put("invoiceNo", invoiceNo);
+                o.put("typeLabel", typeLabel);
+                o.put("durationMs", durationMs);
+                o.put("requestId", requestId);
+                o.put("message", message);
+                o.put("operator", operator);
+                o.put("createdAt", createdAt);
+            } catch (Exception ignored) {}
+            return o;
+        }
+
+        public static OcrRecord fromJson(JSONObject o) {
+            OcrRecord r = new OcrRecord();
+            r.id = o.optLong("id", System.currentTimeMillis());
+            r.fileName = o.optString("fileName", "");
+            r.provider = o.optString("provider", "");
+            r.status = o.optString("status", "PENDING");
+            r.invoiceNo = o.optString("invoiceNo", "");
+            r.typeLabel = o.optString("typeLabel", "");
+            r.durationMs = o.optLong("durationMs", 0);
+            r.requestId = o.optString("requestId", "");
+            r.message = o.optString("message", "");
+            r.operator = o.optString("operator", "");
+            r.createdAt = o.optString("createdAt", "");
+            return r;
         }
     }
 
@@ -858,7 +983,7 @@ public final class Models {
         if (needSponsor) return new Assignee("王老师", "wang", "TEACHER_SPONSOR");
         if ("FUND".equals(claimType)) return new Assignee("周院长", "zhou", "COLLEGE");
         if ("PURCHASE".equals(claimType)) return new Assignee("李主任", "li", "LEADER");
-        if ("ACTIVITY".equals(claimType)) return new Assignee("李主任", "li", "LEADER");
+        if ("ACTIVITY".equals(claimType)) return new Assignee("李主任", "li", "STUDENT_AFFAIR");
         return new Assignee("李主任", "li", "LEADER");
     }
 

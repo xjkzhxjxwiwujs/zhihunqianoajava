@@ -17,6 +17,7 @@ import com.example.oareimbursejava.model.Models.ExpenseItem;
 import com.example.oareimbursejava.model.Models.InvoiceItem;
 import com.example.oareimbursejava.model.Models.LegItem;
 import com.example.oareimbursejava.model.Models.NotifyItem;
+import com.example.oareimbursejava.model.Models.OcrRecord;
 import com.example.oareimbursejava.model.Models.OcrResultRow;
 import com.example.oareimbursejava.model.Models.PersonItem;
 import com.example.oareimbursejava.model.Models.ProjectItem;
@@ -53,6 +54,8 @@ public class AppStore {
     private static final String KEY_DETAILS = "zhx_claim_details_v1";
     private static final String KEY_PAYEE_PREFIX = "zhx_payee_";
     private static final String KEY_TOUR_PREFIX = "zhx_tour_v1_";
+    private static final String KEY_PROCESSED = "zhx_processed_log_v1";
+    private static final String KEY_CC = "zhx_cc_log_v1";
 
     private final Context ctx;
     private final SharedPreferences prefs;
@@ -289,6 +292,19 @@ public class AppStore {
         String me = user.username;
 
         List<ClaimRow> shared = readShared();
+        // 一次性数据修正：学生活动类单据曾把当前节点误存为 LEADER（不在其审批链上），
+        // 若放任不管，详情里节点名会显示成「部门领导」，李主任一点通过也可能整单办结。
+        boolean nodeFixed = false;
+        for (ClaimRow r : shared) {
+            if ("ACTIVITY".equals(r.claimType) && "LEADER".equals(r.currentNode)) {
+                r.currentNode = "STUDENT_AFFAIR";
+                if ("li".equals(r.currentAssigneeUsername)) {
+                    r.currentAssigneeName = "李主任";
+                }
+                nodeFixed = true;
+            }
+        }
+        if (nodeFixed) writeShared(shared);
         List<ClaimRow> sharedTodos = new ArrayList<>();
         List<ClaimRow> sharedMine = new ArrayList<>();
         for (ClaimRow r : shared) {
@@ -409,7 +425,13 @@ public class AppStore {
         NotifyItem ann = new NotifyItem(9001, "【公告】国庆节前报销受理截止时间提醒",
                 "9 月 29 日 17:00 前提交的单据可在节前完成审核，之后提交的顺延至节后处理。",
                 false, "2026-09-19 10:00", "notice", null, null);
-        notifies = new ArrayList<>();
+        // 9001~9006 是演示预置通知；其余 ID 是运行中真实产生的（审批通过 / 退回 / 识别记录），
+        // 切角色重新加载时不能把它们冲掉，否则刚审批完就"没有任何新消息"。
+        List<NotifyItem> dynamic = new ArrayList<>();
+        for (NotifyItem n : notifies) {
+            if (n.id > 9006L) dynamic.add(n);
+        }
+        notifies = new ArrayList<>(dynamic);
         if (ap || !todoRows.isEmpty()) {
             notifies.add(ann);
             ClaimRow first = todoRows.isEmpty() ? null : todoRows.get(0);
@@ -699,6 +721,113 @@ public class AppStore {
         return "发票已确认占用（演示模式）";
     }
 
+    /** 撤销占用：财务点错了能改回来（否则单据就卡在"已占用"没法重来）。 */
+    public String unconfirmInvoice(long claimId, long invoiceId) {
+        ClaimRow row = findClaimById(claimId);
+        if (row == null) return "单据不存在";
+        ClaimDetail d = buildDetail(row);
+        for (InvoiceItem inv : d.invoices) {
+            if (inv.id == invoiceId) {
+                inv.confirmStatus = "PENDING";
+                break;
+            }
+        }
+        saveDetailExtra(claimId, d);
+        return "已撤销占用，发票回到未占用状态";
+    }
+
+    /* ---------------- 发票查重（P0-OCR-06） ---------------- */
+
+    public static final class InvoiceHit {
+        public final long claimId;
+        public final String claimNo;
+        public final String status;
+        public final String applicant;
+
+        public InvoiceHit(long claimId, String claimNo, String status, String applicant) {
+            this.claimId = claimId;
+            this.claimNo = claimNo == null ? "" : claimNo;
+            this.status = status == null ? "" : status;
+            this.applicant = applicant == null ? "" : applicant;
+        }
+
+        public String describe() {
+            return claimNo + "（" + applicant + "，" + Models.statusOf(status).label + "）";
+        }
+    }
+
+    /**
+     * 跨单据查重：同一「发票号码」是否已经被别的单据占用。
+     * 只检查真实提交过明细的单据，种子数据的补全发票不参与，避免误判。
+     */
+    public InvoiceHit findInvoiceOwner(String invoiceCode, String invoiceNo, long excludeClaimId) {
+        String number = invoiceNo == null ? "" : invoiceNo.trim();
+        if (number.isEmpty()) return null;
+        String code = invoiceCode == null ? "" : invoiceCode.trim();
+        for (ClaimRow r : readShared()) {
+            if (r.id == excludeClaimId) continue;
+            JSONObject extra = loadDetailExtra(r.id);
+            if (extra == null) continue;
+            JSONArray arr = extra.optJSONArray("invoices");
+            if (arr == null) continue;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                InvoiceItem inv = InvoiceItem.fromJson(o);
+                if (!number.equals(inv.invoiceNo == null ? "" : inv.invoiceNo.trim())) continue;
+                String ic = inv.invoiceCode == null ? "" : inv.invoiceCode.trim();
+                if (!code.isEmpty() && !ic.isEmpty() && !code.equals(ic)) continue;
+                return new InvoiceHit(r.id, r.claimNo, r.status, r.applicantName);
+            }
+        }
+        return null;
+    }
+
+    /* ---------------- OCR 识别记录（P2-OCR-12） ---------------- */
+
+    private static final String KEY_OCR = "zhx_ocr_records_v1";
+
+    public void addOcrRecord(OcrRecord rec) {
+        if (rec == null) return;
+        if (rec.id <= 0) rec.id = System.currentTimeMillis();
+        if (rec.createdAt == null || rec.createdAt.isEmpty()) rec.createdAt = Models.fmtNow();
+        List<OcrRecord> list = readOcrRecords();
+        list.add(0, rec);
+        while (list.size() > 60) list.remove(list.size() - 1);
+        JSONArray arr = new JSONArray();
+        for (OcrRecord r : list) arr.put(r.toJson());
+        prefs.edit().putString(KEY_OCR, arr.toString()).apply();
+    }
+
+    public List<OcrRecord> readOcrRecords() {
+        List<OcrRecord> list = new ArrayList<>();
+        try {
+            JSONArray arr = new JSONArray(prefs.getString(KEY_OCR, "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o != null) list.add(OcrRecord.fromJson(o));
+            }
+        } catch (Exception ignored) {}
+        return list;
+    }
+
+    /** 发票验真结果回写（P2-OCR-11）。 */
+    public String markInvoiceVerified(long claimId, long invoiceId, boolean pass, String message) {
+        ClaimRow row = findClaimById(claimId);
+        if (row == null) return "单据不存在";
+        ClaimDetail d = buildDetail(row);
+        for (InvoiceItem inv : d.invoices) {
+            if (inv.id == invoiceId) {
+                inv.verifyStatus = pass ? "SUCCESS" : "FAILED";
+                inv.verifyMessage = message == null ? "" : message;
+                saveDetailExtra(claimId, d);
+                return inv.verifyStatus;
+            }
+        }
+        return "发票不存在";
+    }
+
+
     /**
      * 完整审批流转：
      * - pass: 财务节点先校验发票是否全部确认占用；中间节点自动流转至审批链下一节点并分配给下一审批人，末节点办结（APPROVED）。
@@ -737,6 +866,10 @@ public class AppStore {
         if ("pass".equals(action)) {
             List<String> chain = Models.claimChain(updated);
             int idx = updated.currentNode != null ? chain.indexOf(updated.currentNode) : -1;
+            // 兜底：currentNode 可能是历史遗留的、不在审批链上的代号（ACTIVITY 曾误存为 LEADER）。
+            // 若这里不兜底，indexOf 返回 -1 会直接走 else 把整单办结，连财务节点的验真/占用都能绕过。
+            if (idx < 0) idx = 0;
+            if (idx > chain.size() - 1) idx = chain.size() - 1;
             if (idx >= 0 && idx < chain.size() - 1) {
                 String nextNode = chain.get(idx + 1);
                 Assignee na = Models.NODE_ASSIGNEE.get(nextNode);
@@ -775,7 +908,223 @@ public class AppStore {
                     updated.claimNo + " " + comment.trim(), true, Models.fmtNow(), "notice", null, null));
             toastMsg = "return".equals(action) ? "已退回，申请人可修改后重提（演示模式）" : "已驳回（演示模式）";
         }
+        recordProcessed(todo, action, comment);
+        recordCc(todo, updated, action);
         return new DecideResult(true, toastMsg);
+    }
+
+    /**
+     * 抄送落地（规则：节点通过知会申请人；整单办结再抄送财务；退回/驳回也通知申请人）。
+     * 不做成"谁都发"，避免抄送列表变成噪音。
+     */
+    private void recordCc(ClaimRow before, ClaimRow after, String action) {
+        if (before == null || after == null) return;
+        String kind;
+        String text;
+        if ("pass".equals(action)) {
+            if ("APPROVED".equals(after.status)) {
+                kind = "DONE";
+                text = "单据已审批办结，可导出归档";
+            } else {
+                kind = "PASS";
+                text = "当前节点已通过，流转至" + (after.currentAssigneeName == null || after.currentAssigneeName.isEmpty()
+                        ? "下一节点" : after.currentAssigneeName);
+            }
+        } else if ("return".equals(action)) {
+            kind = "RETURN";
+            text = "单据已被退回，请修改后重新提交";
+        } else {
+            kind = "REJECT";
+            text = "单据已被驳回";
+        }
+        String applicant = before.applicantUsername;
+        if (applicant != null && !applicant.isEmpty()) {
+            pushCc(before, kind, text, applicant);
+        }
+        if ("DONE".equals(kind)) {
+            for (Models.User u : Models.MOCK_USERS.values()) {
+                if (u.hasRole("FINANCE") && !u.username.equals(applicant)) {
+                    pushCc(before, "ARCHIVE", "单据已办结归档，金额 " + Models.money(before.amount)
+                            + "，可导出核对", u.username);
+                }
+            }
+        }
+    }
+
+    private void pushCc(ClaimRow row, String kind, String text, String toUsername) {
+        try {
+            JSONArray arr = new JSONArray(prefs.getString(KEY_CC, "[]"));
+            JSONObject o = new JSONObject();
+            o.put("claimId", row.id);
+            o.put("claimNo", row.claimNo == null ? "" : row.claimNo);
+            o.put("reason", row.reason == null ? "" : row.reason);
+            o.put("applicant", row.applicantName == null ? "" : row.applicantName);
+            o.put("amount", row.amount == null ? 0d : row.amount);
+            o.put("kind", kind);
+            o.put("text", text);
+            o.put("toUser", toUsername == null ? "" : toUsername);
+            o.put("fromName", user == null ? "" : user.realName);
+            o.put("time", Models.fmtNow());
+            JSONArray out = new JSONArray();
+            out.put(o);
+            for (int i = 0; i < arr.length() && i < 199; i++) out.put(arr.get(i));
+            prefs.edit().putString(KEY_CC, out.toString()).apply();
+        } catch (Exception ignore) {
+        }
+    }
+
+    /** 读「抄送我的」，按人过滤。 */
+    public List<CcItem> readCc(String username) {
+        List<CcItem> out = new ArrayList<>();
+        try {
+            JSONArray arr = new JSONArray(prefs.getString(KEY_CC, "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                if (username != null && !username.equals(o.optString("toUser"))) continue;
+                out.add(new CcItem(
+                        o.optLong("claimId"),
+                        o.optString("claimNo"),
+                        o.optString("reason"),
+                        o.optString("applicant"),
+                        o.optDouble("amount", 0d),
+                        o.optString("kind"),
+                        o.optString("text"),
+                        o.optString("fromName"),
+                        o.optString("time")));
+            }
+        } catch (Exception ignore) {
+        }
+        return out;
+    }
+
+    public static final class CcItem {
+        public final long claimId;
+        public final String claimNo;
+        public final String reason;
+        public final String applicant;
+        public final double amount;
+        public final String kind;   // PASS | DONE | ARCHIVE | RETURN | REJECT
+        public final String text;
+        public final String fromName;
+        public final String time;
+
+        CcItem(long claimId, String claimNo, String reason, String applicant, double amount,
+               String kind, String text, String fromName, String time) {
+            this.claimId = claimId;
+            this.claimNo = claimNo;
+            this.reason = reason;
+            this.applicant = applicant;
+            this.amount = amount;
+            this.kind = kind;
+            this.text = text;
+            this.fromName = fromName;
+            this.time = time;
+        }
+
+        public String kindLabel() {
+            if ("DONE".equals(kind)) return "已办结";
+            if ("ARCHIVE".equals(kind)) return "已归档";
+            if ("PASS".equals(kind)) return "进度知会";
+            if ("RETURN".equals(kind)) return "被退回";
+            return "被驳回";
+        }
+
+        public String kindColor() {
+            if ("DONE".equals(kind) || "ARCHIVE".equals(kind)) return "green";
+            if ("PASS".equals(kind)) return "blue";
+            if ("RETURN".equals(kind)) return "orange";
+            return "red";
+        }
+    }
+
+    /** 审批中心「已处理」列表用：把每次通过/退回/驳回落一条，按人可查。 */
+    private void recordProcessed(ClaimRow before, String action, String comment) {
+        if (before == null) return;
+        try {
+            JSONArray arr = new JSONArray(prefs.getString(KEY_PROCESSED, "[]"));
+            JSONObject o = new JSONObject();
+            o.put("claimId", before.id);
+            o.put("claimNo", before.claimNo == null ? "" : before.claimNo);
+            o.put("reason", before.reason == null ? "" : before.reason);
+            o.put("applicant", before.applicantName == null ? "" : before.applicantName);
+            o.put("amount", before.amount == null ? 0d : before.amount);
+            o.put("action", action);
+            o.put("node", Models.NODE_LABEL.getOrDefault(before.currentNode, ""));
+            o.put("operator", user == null ? "" : user.username);
+            o.put("operatorName", user == null ? "" : user.realName);
+            o.put("time", Models.fmtNow());
+            o.put("comment", comment == null ? "" : comment.trim());
+            JSONArray out = new JSONArray();
+            out.put(o);
+            for (int i = 0; i < arr.length() && i < 199; i++) out.put(arr.get(i));
+            prefs.edit().putString(KEY_PROCESSED, out.toString()).apply();
+        } catch (Exception ignore) {
+            // 记录失败不影响审批主流程
+        }
+    }
+
+    /** 读「我处理过的」记录（username 为 null 则返回全部），已按写入倒序。 */
+    public List<ProcessedItem> readProcessed(String username) {
+        List<ProcessedItem> out = new ArrayList<>();
+        try {
+            JSONArray arr = new JSONArray(prefs.getString(KEY_PROCESSED, "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                if (username != null && !username.equals(o.optString("operator"))) continue;
+                out.add(new ProcessedItem(
+                        o.optLong("claimId"),
+                        o.optString("claimNo"),
+                        o.optString("reason"),
+                        o.optString("applicant"),
+                        o.optDouble("amount", 0d),
+                        o.optString("action"),
+                        o.optString("node"),
+                        o.optString("operatorName"),
+                        o.optString("time"),
+                        o.optString("comment")));
+            }
+        } catch (Exception ignore) {
+        }
+        return out;
+    }
+
+    public static final class ProcessedItem {
+        public final long claimId;
+        public final String claimNo;
+        public final String reason;
+        public final String applicant;
+        public final double amount;
+        public final String action;   // pass | return | reject
+        public final String node;     // 处理时所在节点名，如「学工处」
+        public final String operatorName;
+        public final String time;
+        public final String comment;
+
+        ProcessedItem(long claimId, String claimNo, String reason, String applicant, double amount,
+                      String action, String node, String operatorName, String time, String comment) {
+            this.claimId = claimId;
+            this.claimNo = claimNo;
+            this.reason = reason;
+            this.applicant = applicant;
+            this.amount = amount;
+            this.action = action;
+            this.node = node;
+            this.operatorName = operatorName;
+            this.time = time;
+            this.comment = comment;
+        }
+
+        public String actionLabel() {
+            if ("pass".equals(action)) return "我通过了";
+            if ("return".equals(action)) return "我退回了";
+            return "我驳回了";
+        }
+
+        public String actionColor() {
+            if ("pass".equals(action)) return "green";
+            if ("return".equals(action)) return "orange";
+            return "red";
+        }
     }
 
     public List<OcrResultRow> loadOcrDebugRows() {

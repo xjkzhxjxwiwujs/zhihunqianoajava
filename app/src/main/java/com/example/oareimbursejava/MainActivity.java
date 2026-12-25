@@ -1,6 +1,5 @@
 package com.example.oareimbursejava;
 
-import android.app.Activity;
 import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Color;
@@ -28,6 +27,8 @@ import com.example.oareimbursejava.model.Models;
 import com.example.oareimbursejava.model.Models.DemoAccount;
 import com.example.oareimbursejava.model.Models.NotifyItem;
 import com.example.oareimbursejava.model.Models.User;
+import com.example.oareimbursejava.ocr.OcrModuleActivity;
+import com.example.oareimbursejava.ocr.QrScanActivity;
 import com.example.oareimbursejava.ui.ClaimDetailDrawer;
 import com.example.oareimbursejava.ui.DashboardPage;
 import com.example.oareimbursejava.ui.FaqPage;
@@ -41,6 +42,8 @@ import com.example.oareimbursejava.ui.UiKit;
 import com.example.oareimbursejava.ui.UiMotion;
 import com.example.oareimbursejava.ui.WizardPage;
 
+import androidx.activity.ComponentActivity;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -52,13 +55,15 @@ import java.util.Map;
  * 纯原生 Android Java 实现的「校园智能报销审批平台」主入口。
  * 完整 1:1 复刻 index.html + styles.css + icons.js + app.js 全部页面、配色、文案与业务闭环。
  */
-public class MainActivity extends Activity implements Host {
+public class MainActivity extends ComponentActivity implements Host {
 
     private static final int REQUEST_PICK_FILE = 109;
+    private static final int REQUEST_QR_SCAN = 110;
 
     private AppStore appStore;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private FilePickCallback pendingFileCallback;
+    private QrScanCallback pendingQrCallback;
 
     // 顶层容器
     private FrameLayout rootFrame;
@@ -134,6 +139,17 @@ public class MainActivity extends Activity implements Host {
         } else {
             showLogin();
         }
+
+        // 返回键统一走 OnBackPressedDispatcher（targetSdk 33+ 推荐，替代已废弃的 onBackPressed()）
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (handleBack()) return;
+                setEnabled(false);
+                getOnBackPressedDispatcher().onBackPressed();
+                setEnabled(true);
+            }
+        });
     }
 
     private void buildLoginLayer() {
@@ -475,9 +491,11 @@ public class MainActivity extends Activity implements Host {
                 {"dashboard", "dashboard", "工作台"},
                 {"create",    "plus",      "发起报销"},
                 {"mine",      "doc",       "我的单据"},
+                {"cc",        "doc",       "抄送我的"},
                 {"approval",  "approval_nav", "审批中心"},
                 {"finance",   "chart",     "财务看板"},
                 {"ocr-debug", "ocr",       "OCR 调试台"},
+                {"ocr-scan",  "ocr",       "票据识别"},
                 {"faq",       "help",      "帮助中心"}
         };
         for (String[] it : items) {
@@ -490,7 +508,12 @@ public class MainActivity extends Activity implements Host {
             row.setOnClickListener(v -> {
                 closeSidebar();
                 if ("create".equals(pageKey)) startCreate(null, null);
-                else go(pageKey);
+                else if ("ocr-scan".equals(pageKey)) openOcrLab();
+                else if ("cc".equals(pageKey)) {
+                    // 申请人没有审批中心入口，单独给一个"抄送我的"捷径，直接落到 cc tab
+                    appStore.approvalTab = "cc";
+                    go("approval");
+                } else go(pageKey);
             });
             ImageView iv = IconFactory.iconView(this, it[1], 19, Models.INK_2);
             iv.setTag("icon");
@@ -696,7 +719,7 @@ public class MainActivity extends Activity implements Host {
         User u = appStore.user;
         if (u == null) return;
         topNameTv.setText(u.realName);
-        String roleShort = u.roles.isEmpty() ? "" : Models.ROLE_LABEL.getOrDefault(u.roles.get(0), u.roles.get(0));
+        String roleShort = u.roleShort();
         topRoleTv.setText(roleShort);
         topAvatarTv.setText(u.realName.substring(0, 1));
         int avColor = u.hasRole("FINANCE", "ADMIN") ? Models.PURPLE
@@ -708,6 +731,8 @@ public class MainActivity extends Activity implements Host {
         boolean canFinance = u.isFinance();
         boolean canOcr = u.hasRole("ADMIN");
         setNavVisible("approval", canApproval);
+        // 能进审批中心的人从里面的 tab 看抄送；进不去的（申请人）保留独立入口
+        setNavVisible("cc", !canApproval);
         setNavVisible("finance", canFinance);
         setNavVisible("ocr-debug", canOcr);
 
@@ -840,6 +865,11 @@ public class MainActivity extends Activity implements Host {
 
     @Override public void openClaimDrawer(long claimId) { claimDrawer.openClaim(claimId); }
     @Override public void openTodoDrawer(long todoId) { claimDrawer.openTodo(todoId); }
+
+    @Override public void ensureFooterVisible() {
+        if (contentScroll == null) return;
+        contentScroll.postDelayed(() -> contentScroll.fullScroll(View.FOCUS_DOWN), 120);
+    }
     @Override public void openNoticeDrawer() { noticeDrawer.open(); }
     @Override public void startTour() { tourOverlay.start(); }
 
@@ -931,6 +961,37 @@ public class MainActivity extends Activity implements Host {
                 String name = resolveDisplayName(uri);
                 cb.onPicked(uri, name);
             }
+        } else if (requestCode == REQUEST_QR_SCAN && pendingQrCallback != null) {
+            QrScanCallback cb = pendingQrCallback;
+            pendingQrCallback = null;
+            if (resultCode == RESULT_OK && data != null) {
+                cb.onResult(data.getStringExtra(QrScanActivity.EXTRA_QR_RAW), null);
+            } else if (data != null && data.getStringExtra(QrScanActivity.EXTRA_QR_ERROR) != null) {
+                cb.onResult(null, data.getStringExtra(QrScanActivity.EXTRA_QR_ERROR));
+            } else {
+                cb.onResult(null, "已取消扫码");
+            }
+        }
+    }
+
+    @Override
+    public void scanInvoiceQr(QrScanCallback callback) {
+        this.pendingQrCallback = callback;
+        Intent intent = new Intent(this, QrScanActivity.class);
+        try {
+            startActivityForResult(intent, REQUEST_QR_SCAN);
+        } catch (Exception e) {
+            pendingQrCallback = null;
+            if (callback != null) callback.onResult(null, "当前设备无法打开扫码页：" + e.getMessage());
+        }
+    }
+
+    /** 打开票据识别实验室（密钥配置 / 单张试识别 / 识别记录）。 */
+    private void openOcrLab() {
+        try {
+            startActivity(new Intent(this, OcrModuleActivity.class));
+        } catch (Exception e) {
+            toast("无法打开票据识别页：" + e.getMessage(), true);
         }
     }
 
@@ -944,17 +1005,17 @@ public class MainActivity extends Activity implements Host {
         return "发票附件";
     }
 
-    @Override
-    public void onBackPressed() {
-        if (tourOverlay != null && tourOverlay.isOpen()) { tourOverlay.finish(); return; }
-        if (claimDrawer != null && claimDrawer.isOpen()) { claimDrawer.close(); return; }
-        if (noticeDrawer != null && noticeDrawer.isOpen()) { noticeDrawer.close(); return; }
-        if (roleMenuOverlay != null && roleMenuOverlay.getVisibility() == View.VISIBLE) { closeRoleMenu(); return; }
-        if (sidebarOverlay != null && sidebarOverlay.getVisibility() == View.VISIBLE) { closeSidebar(); return; }
+    /** 返回键处理：true = 已被页面消费（关抽屉/回首页），false = 交给系统（退出 App）。 */
+    private boolean handleBack() {
+        if (tourOverlay != null && tourOverlay.isOpen()) { tourOverlay.finish(); return true; }
+        if (claimDrawer != null && claimDrawer.isOpen()) { claimDrawer.close(); return true; }
+        if (noticeDrawer != null && noticeDrawer.isOpen()) { noticeDrawer.close(); return true; }
+        if (roleMenuOverlay != null && roleMenuOverlay.getVisibility() == View.VISIBLE) { closeRoleMenu(); return true; }
+        if (sidebarOverlay != null && sidebarOverlay.getVisibility() == View.VISIBLE) { closeSidebar(); return true; }
         if (appShell != null && appShell.getVisibility() == View.VISIBLE && !"dashboard".equals(appStore.page)) {
             go("dashboard");
-            return;
+            return true;
         }
-        super.onBackPressed();
+        return false;
     }
 }

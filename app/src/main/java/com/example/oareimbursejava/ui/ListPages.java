@@ -196,11 +196,14 @@ public final class ListPages {
             Context ctx = getContext();
             AppStore st = host.store();
             List<ClaimRow> todos = st.todoRows;
+            String me = st.user != null ? st.user.username : null;
+            List<AppStore.ProcessedItem> doneList = st.readProcessed(me);
+            List<AppStore.CcItem> ccList = st.readCc(me);
 
             Object[][] tabs = {
                     {"todo", "待我审批", todos.size()},
-                    {"done", "已处理", 0},
-                    {"cc",   "抄送我的", 0}
+                    {"done", "已处理", doneList.size()},
+                    {"cc",   "抄送我的", ccList.size()}
             };
             tabsBox.removeAllViews();
             for (int i = 0; i < tabs.length; i++) {
@@ -216,9 +219,32 @@ public final class ListPages {
             }
 
             listBox.removeAllViews();
-            if ("done".equals(st.approvalTab) || "cc".equals(st.approvalTab)) {
-                String tip = ("done".equals(st.approvalTab) ? "已处理列表" : "抄送列表") + "后端一期未提供接口，二期上线";
-                listBox.addView(UiKit.emptyBox(ctx, "info", tip, null, null));
+            if ("done".equals(st.approvalTab)) {
+                if (doneList.isEmpty()) {
+                    listBox.addView(UiKit.emptyBox(ctx, "info",
+                            "还没有审批记录：去「待我审批」处理一条，这里会自动留下痕迹", null, null));
+                    return;
+                }
+                for (int i = 0; i < doneList.size(); i++) {
+                    View card = buildProcessedRow(ctx, doneList.get(i), host);
+                    LayoutParams lp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+                    if (i > 0) lp.topMargin = UiKit.dp(ctx, 9);
+                    listBox.addView(card, lp);
+                }
+                return;
+            }
+            if ("cc".equals(st.approvalTab)) {
+                if (ccList.isEmpty()) {
+                    listBox.addView(UiKit.emptyBox(ctx, "info",
+                            "暂时没有抄送：审批进度、办结归档会同步到这里", null, null));
+                    return;
+                }
+                for (int i = 0; i < ccList.size(); i++) {
+                    View card = buildCcRow(ctx, ccList.get(i), host);
+                    LayoutParams lp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+                    if (i > 0) lp.topMargin = UiKit.dp(ctx, 9);
+                    listBox.addView(card, lp);
+                }
                 return;
             }
             if (todos.isEmpty()) {
@@ -595,10 +621,17 @@ public final class ListPages {
         public void render() {
             Context ctx = getContext();
             rowsBox.removeAllViews();
-            List<OcrResultRow> list = host.store().loadOcrDebugRows();
+            List<Models.OcrRecord> list = host.store().readOcrRecords();
+            if (list.isEmpty()) {
+                rowsBox.addView(UiKit.text(ctx,
+                        "还没有识别记录。到「发起报销」上传一张发票，或从侧栏「票据识别」试识别一次，这里就会有留痕。",
+                        12.5f, Models.INK_3, false));
+                return;
+            }
             for (int i = 0; i < list.size(); i++) {
-                OcrResultRow r = list.get(i);
-                Models.StatusInfo st = Models.OCR_STATUS.getOrDefault(r.status, new Models.StatusInfo(r.status, "gray"));
+                Models.OcrRecord r = list.get(i);
+                boolean ok = "SUCCESS".equals(r.status);
+                String colorKey = ok ? "green" : ("FAILED".equals(r.status) ? "red" : "gray");
                 LinearLayout card = new LinearLayout(ctx);
                 card.setOrientation(LinearLayout.VERTICAL);
                 card.setBackground(UiKit.roundBg(ctx, Models.SUBTLE, Models.LINE, 1f, 8f));
@@ -607,21 +640,25 @@ public final class ListPages {
                 LinearLayout top = new LinearLayout(ctx);
                 top.setOrientation(LinearLayout.HORIZONTAL);
                 top.setGravity(Gravity.CENTER_VERTICAL);
-                TextView idTv = UiKit.text(ctx, r.attachmentId, 12.5f, Models.INK, true);
-                idTv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+                TextView idTv = UiKit.text(ctx, r.fileName.isEmpty() ? "发票附件" : r.fileName, 12.5f, Models.INK, true);
                 top.addView(idTv, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
-                top.addView(UiKit.tag(ctx, st.label, st.colorKey));
+                top.addView(UiKit.tag(ctx, ok ? "识别成功" : ("FAILED".equals(r.status) ? "识别失败" : "识别中"), colorKey));
                 card.addView(top);
 
-                String meta = r.provider + " · 票号：" + r.invoiceNo
-                        + " · 金额：" + (r.amount != null ? Models.money(r.amount) : "—");
-                TextView mTv = UiKit.text(ctx, meta, 12f, Models.INK_2, false);
+                StringBuilder meta = new StringBuilder();
+                meta.append(r.provider.isEmpty() ? "本机" : r.provider);
+                meta.append(" · 票号：").append(r.invoiceNo.isEmpty() ? "—" : r.invoiceNo);
+                meta.append(" · 票种：").append(r.typeLabel.isEmpty() ? "—" : r.typeLabel);
+                meta.append(" · 耗时：").append(r.durationMs).append("ms");
+                if (!r.operator.isEmpty()) meta.append(" · 操作人：").append(r.operator);
+                TextView mTv = UiKit.text(ctx, meta.toString(), 12f, Models.INK_2, false);
                 LayoutParams mlp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
                 mlp.topMargin = UiKit.dp(ctx, 5);
                 card.addView(mTv, mlp);
 
-                if (r.failReason != null && !r.failReason.isEmpty()) {
-                    TextView fTv = UiKit.text(ctx, "失败说明：" + r.failReason, 12f, Models.RED, false);
+                if (!r.message.isEmpty()) {
+                    TextView fTv = UiKit.text(ctx, (ok ? "结果：" : "失败说明：") + r.message,
+                            12f, ok ? Models.INK_2 : Models.RED, false);
                     LayoutParams flp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
                     flp.topMargin = UiKit.dp(ctx, 3);
                     card.addView(fTv, flp);
@@ -639,6 +676,91 @@ public final class ListPages {
     }
 
     /* ---------------- 公共列表行 ---------------- */
+    /** 「抄送我的」卡片：事由 + 知会类型 + 一句话说明 + 单号/申请人/金额 + 来自谁与时间。 */
+    private static View buildCcRow(Context ctx, AppStore.CcItem c, Host host) {
+        LinearLayout card = new LinearLayout(ctx);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(UiKit.roundBg(ctx, Models.CARD, Models.LINE, 1f, 10f));
+        card.setPadding(UiKit.dp(ctx, 14), UiKit.dp(ctx, 12), UiKit.dp(ctx, 14), UiKit.dp(ctx, 12));
+        card.setElevation(UiKit.dp(ctx, 1));
+
+        LinearLayout top = new LinearLayout(ctx);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = UiKit.text(ctx, c.reason.isEmpty() ? c.claimNo : c.reason, 13.5f, Models.INK, true);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        top.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tlp.leftMargin = UiKit.dp(ctx, 8);
+        top.addView(UiKit.tag(ctx, c.kindLabel(), c.kindColor()), tlp);
+        card.addView(top);
+
+        TextView desc = UiKit.text(ctx, c.text, 12f, Models.INK_2, false);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        dlp.topMargin = UiKit.dp(ctx, 6);
+        card.addView(desc, dlp);
+
+        TextView meta = UiKit.text(ctx, c.claimNo + " · 申请人 " + (c.applicant.isEmpty() ? "—" : c.applicant)
+                + " · " + (c.amount > 0 ? Models.money(c.amount) : "—"), 11.5f, Models.INK_3, false);
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        mlp.topMargin = UiKit.dp(ctx, 5);
+        card.addView(meta, mlp);
+
+        TextView foot = UiKit.text(ctx, (c.fromName.isEmpty() ? "" : "来自 " + c.fromName + " · ") + c.time,
+                11f, Models.INK_3, false);
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        flp.topMargin = UiKit.dp(ctx, 3);
+        card.addView(foot, flp);
+
+        card.setOnClickListener(v -> host.openClaimDrawer(c.claimId));
+        return card;
+    }
+
+    /** 「已处理」卡片：事由 + 通过/退回/驳回标签 + 单号、申请人、金额 + 处理节点与时间，点开看详情。 */
+    private static View buildProcessedRow(Context ctx, AppStore.ProcessedItem p, Host host) {
+        LinearLayout card = new LinearLayout(ctx);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(UiKit.roundBg(ctx, Models.CARD, Models.LINE, 1f, 10f));
+        card.setPadding(UiKit.dp(ctx, 14), UiKit.dp(ctx, 12), UiKit.dp(ctx, 14), UiKit.dp(ctx, 12));
+        card.setElevation(UiKit.dp(ctx, 1));
+
+        LinearLayout top = new LinearLayout(ctx);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = UiKit.text(ctx, p.reason.isEmpty() ? p.claimNo : p.reason, 13.5f, Models.INK, true);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        top.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams atlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        atlp.leftMargin = UiKit.dp(ctx, 8);
+        top.addView(UiKit.tag(ctx, p.actionLabel(), p.actionColor()), atlp);
+        card.addView(top);
+
+        TextView meta = UiKit.text(ctx, p.claimNo + " · 申请人 " + (p.applicant.isEmpty() ? "—" : p.applicant)
+                + " · " + Models.money(p.amount), 11.5f, Models.INK_3, false);
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        mlp.topMargin = UiKit.dp(ctx, 6);
+        card.addView(meta, mlp);
+
+        String foot = (p.node.isEmpty() ? "" : p.node + " · ") + p.operatorName + " · " + p.time
+                + (p.comment.isEmpty() ? "" : " · 意见：" + p.comment);
+        TextView footTv = UiKit.text(ctx, foot, 11f, Models.INK_3, false);
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        flp.topMargin = UiKit.dp(ctx, 4);
+        card.addView(footTv, flp);
+
+        card.setOnClickListener(v -> host.openClaimDrawer(p.claimId));
+        return card;
+    }
+
     private static View buildClaimListRow(Context ctx, ClaimRow r, boolean isTodo, Host host) {
         ClaimTypeInfo t = Models.TYPES.get(r.claimType);
         Models.StatusInfo st = Models.statusOf(r.status);

@@ -19,10 +19,20 @@ public interface Host {
     void switchUser(String username);
     void logout();
     void refreshChrome();
+
+    /** 软键盘弹出后把页面底部（上一步 / 下一步）滚进可视区。 */
+    void ensureFooterVisible();
     void requestPickFile(String mimeType, FilePickCallback callback);
     View findTourTarget(String key);
 
+    /** 打开发票二维码扫描（拍照 / 相册），结果异步回调。 */
+    void scanInvoiceQr(QrScanCallback callback);
+
     interface FilePickCallback {
         void onPicked(Uri uri, String displayName);
+    }
+
+    interface QrScanCallback {
+        void onResult(String raw, String error);
     }
 }
