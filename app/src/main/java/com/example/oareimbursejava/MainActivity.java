@@ -6,9 +6,11 @@ import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.window.OnBackInvokedDispatcher;
 import android.provider.OpenableColumns;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -117,6 +119,7 @@ public class MainActivity extends Activity implements Host {
         buildAppLayer();
         buildToastLayer();
         applySafeInsets();
+        registerBackHandler();
 
         if (appStore.restoreSession()) {
             showAppShell();
@@ -923,8 +926,14 @@ public class MainActivity extends Activity implements Host {
         return "发票附件";
     }
 
-    @Override
-    public void onBackPressed() {
+    private void registerBackHandler() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
+        }
+    }
+
+    private void handleBack() {
         if (tourOverlay != null && tourOverlay.isOpen()) { tourOverlay.finish(); return; }
         if (claimDrawer != null && claimDrawer.isOpen()) { claimDrawer.close(); return; }
         if (noticeDrawer != null && noticeDrawer.isOpen()) { noticeDrawer.close(); return; }
@@ -934,6 +943,11 @@ public class MainActivity extends Activity implements Host {
             go("dashboard");
             return;
         }
-        super.onBackPressed();
+        finish();
+    }
+
+    @Override
+    public void onBackPressed() {
+        handleBack();
     }
 }

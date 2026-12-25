@@ -60,54 +60,53 @@
 34-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:14:9-41
 35        android:supportsRtl="true"
 35-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:15:9-35
-36        android:testOnly="true"
-37        android:theme="@style/Theme.OaReimburse"
-37-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:16:9-49
-38        android:usesCleartextTraffic="true" >
-38-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:17:9-44
-39        <activity
-39-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:18:9-27:20
-40            android:name="com.example.oareimbursejava.MainActivity"
-40-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:19:13-41
-41            android:configChanges="orientation|screenSize|keyboardHidden"
-41-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:20:13-74
-42            android:exported="true"
-42-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:21:13-36
-43            android:windowSoftInputMode="adjustResize" >
-43-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:22:13-55
-44            <intent-filter>
-44-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:23:13-26:29
-45                <action android:name="android.intent.action.MAIN" />
-45-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:24:17-69
-45-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:24:25-66
-46
-47                <category android:name="android.intent.category.LAUNCHER" />
-47-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:25:17-77
-47-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:25:27-74
-48            </intent-filter>
-49        </activity>
-50        <!-- 票据识别模块独立入口，不放入启动器，也不从报销页面跳入。 -->
-51        <activity
-51-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:29:9-32:58
-52            android:name="com.example.oareimbursejava.ocr.OcrModuleActivity"
-52-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:30:13-50
-53            android:exported="false"
-53-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:31:13-37
-54            android:windowSoftInputMode="adjustResize" />
-54-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:32:13-55
-55        <!-- 手写签批、生物识别均为独立测试页，不从报销流程进入。 -->
-56        <activity
-56-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:34:9-36:40
-57            android:name="com.example.oareimbursejava.sign.SignatureLabActivity"
-57-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:35:13-54
-58            android:exported="false" />
-58-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:36:13-37
-59        <activity
-59-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:37:9-39:40
-60            android:name="com.example.oareimbursejava.sensor.BiometricLabActivity"
-60-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:38:13-56
-61            android:exported="false" />
-61-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:39:13-37
-62    </application>
-63
-64</manifest>
+36        android:theme="@style/Theme.OaReimburse"
+36-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:16:9-49
+37        android:usesCleartextTraffic="true" >
+37-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:17:9-44
+38        <activity
+38-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:18:9-27:20
+39            android:name="com.example.oareimbursejava.MainActivity"
+39-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:19:13-41
+40            android:configChanges="orientation|screenSize|keyboardHidden"
+40-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:20:13-74
+41            android:exported="true"
+41-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:21:13-36
+42            android:windowSoftInputMode="adjustResize" >
+42-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:22:13-55
+43            <intent-filter>
+43-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:23:13-26:29
+44                <action android:name="android.intent.action.MAIN" />
+44-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:24:17-69
+44-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:24:25-66
+45
+46                <category android:name="android.intent.category.LAUNCHER" />
+46-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:25:17-77
+46-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:25:27-74
+47            </intent-filter>
+48        </activity>
+49        <!-- 票据识别模块独立入口，不放入启动器，也不从报销页面跳入。 -->
+50        <activity
+50-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:29:9-32:58
+51            android:name="com.example.oareimbursejava.ocr.OcrModuleActivity"
+51-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:30:13-50
+52            android:exported="false"
+52-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:31:13-37
+53            android:windowSoftInputMode="adjustResize" />
+53-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:32:13-55
+54        <!-- 手写签批、生物识别均为独立测试页，不从报销流程进入。 -->
+55        <activity
+55-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:34:9-36:40
+56            android:name="com.example.oareimbursejava.sign.SignatureLabActivity"
+56-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:35:13-54
+57            android:exported="false" />
+57-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:36:13-37
+58        <activity
+58-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:37:9-39:40
+59            android:name="com.example.oareimbursejava.sensor.BiometricLabActivity"
+59-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:38:13-56
+60            android:exported="false" />
+60-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:39:13-37
+61    </application>
+62
+63</manifest>

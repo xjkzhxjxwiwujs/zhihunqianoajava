@@ -566,12 +566,13 @@ public class WizardPage extends LinearLayout {
         LayoutParams signLp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         signLp.topMargin = UiKit.dp(ctx, 14);
         signCard.addView(UiKit.text(ctx, "申请人签名", 15f, Models.INK, true));
-        TextView signHint = UiKit.text(ctx, "请在下方手写签名，确认本次填写内容。", 12f, Models.INK_3, false);
+        TextView signHint = UiKit.text(ctx, "请在下方手写签名，确认本次填写内容。签完后可保存，下次可直接添加。", 12f, Models.INK_3, false);
         LayoutParams hintLp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         hintLp.topMargin = UiKit.dp(ctx, 4);
         hintLp.bottomMargin = UiKit.dp(ctx, 10);
         signCard.addView(signHint, hintLp);
-        signPad = new SignaturePad(ctx, applicantSignature);
+        String signUser = host.store().user != null ? host.store().user.username : "";
+        signPad = new SignaturePad(ctx, applicantSignature, signUser);
         signCard.addView(signPad, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         stepContainer.addView(signCard, signLp);
 

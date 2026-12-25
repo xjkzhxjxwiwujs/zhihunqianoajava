@@ -46,23 +46,13 @@ public class ClaimDetailDrawer extends FrameLayout {
         this.host = host;
         setVisibility(View.GONE);
         setClickable(true);
-
-        View mask = new View(ctx);
-        mask.setBackgroundColor(0x6118221D);
-        mask.setOnClickListener(v -> close());
-        addView(mask, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        setBackgroundColor(Models.BG);
 
         drawerPanel = new LinearLayout(ctx);
         drawerPanel.setOrientation(LinearLayout.VERTICAL);
-        drawerPanel.setBackgroundColor(Models.CARD);
-        drawerPanel.setElevation(UiKit.dp(ctx, 12));
+        drawerPanel.setBackgroundColor(Models.BG);
         drawerPanel.setClickable(true);
-
-        int screenW = ctx.getResources().getDisplayMetrics().widthPixels;
-        int panelW = Math.min(UiKit.dp(ctx, 480), Math.round(screenW * 0.94f));
-        LayoutParams plp = new LayoutParams(panelW, LayoutParams.MATCH_PARENT);
-        plp.gravity = Gravity.END;
-        addView(drawerPanel, plp);
+        addView(drawerPanel, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     }
 
     public boolean isOpen() {
@@ -71,9 +61,7 @@ public class ClaimDetailDrawer extends FrameLayout {
 
     public void close() {
         if (getVisibility() != View.VISIBLE) return;
-        View mask = getChildAt(0);
-        UiMotion.slideOutEnd(mask, drawerPanel, () -> {
-            setVisibility(View.GONE);
+        UiMotion.fadeOut(this, () -> {
             openClaimId = null;
             openTodoId = null;
         });
@@ -116,7 +104,7 @@ public class ClaimDetailDrawer extends FrameLayout {
 
     private void reveal() {
         setVisibility(View.VISIBLE);
-        UiMotion.slideInEnd(getChildAt(0), drawerPanel);
+        UiMotion.fadeIn(this);
     }
 
     private void render(ClaimDetail d, Long todoId) {
@@ -137,8 +125,18 @@ public class ClaimDetailDrawer extends FrameLayout {
 
         LinearLayout head = new LinearLayout(ctx);
         head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setGravity(Gravity.TOP);
-        head.setPadding(UiKit.dp(ctx, 18), UiKit.dp(ctx, 16), UiKit.dp(ctx, 14), UiKit.dp(ctx, 14));
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setBackgroundColor(Models.CARD);
+        head.setPadding(UiKit.dp(ctx, 8), UiKit.dp(ctx, 12), UiKit.dp(ctx, 16), UiKit.dp(ctx, 12));
+
+        ImageView backBtn = IconFactory.iconView(ctx, "back", 20, Models.INK_2);
+        backBtn.setPadding(UiKit.dp(ctx, 10), UiKit.dp(ctx, 10), UiKit.dp(ctx, 10), UiKit.dp(ctx, 10));
+        backBtn.setClickable(true);
+        backBtn.setFocusable(true);
+        backBtn.setContentDescription("返回");
+        backBtn.setOnClickListener(v -> close());
+        head.addView(backBtn, new LinearLayout.LayoutParams(UiKit.dp(ctx, 40), UiKit.dp(ctx, 40)));
+
         LinearLayout hl = new LinearLayout(ctx);
         hl.setOrientation(LinearLayout.VERTICAL);
         hl.addView(UiKit.text(ctx, form.reason.isEmpty() ? form.claimNo : form.reason, 15.5f, Models.INK, true));
@@ -147,14 +145,9 @@ public class ClaimDetailDrawer extends FrameLayout {
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         slp.topMargin = UiKit.dp(ctx, 3);
         hl.addView(subTv, slp);
-        head.addView(hl, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView closeBtn = UiKit.text(ctx, "✕", 16f, Models.INK_3, true);
-        closeBtn.setGravity(Gravity.CENTER);
-        closeBtn.setPadding(UiKit.dp(ctx, 8), UiKit.dp(ctx, 4), UiKit.dp(ctx, 8), UiKit.dp(ctx, 4));
-        closeBtn.setClickable(true);
-        closeBtn.setOnClickListener(v -> close());
-        head.addView(closeBtn);
+        LinearLayout.LayoutParams hllp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
+        hllp.leftMargin = UiKit.dp(ctx, 4);
+        head.addView(hl, hllp);
         drawerPanel.addView(head);
         drawerPanel.addView(UiKit.divider(ctx));
 
@@ -315,9 +308,10 @@ public class ClaimDetailDrawer extends FrameLayout {
 
         if (canDecide) {
             body.addView(sectionTitle(ctx, "审批签名"));
-            TextView signTip = UiKit.text(ctx, "确认通过前，请在下方完成本次审批签名。", 12f, Models.INK_3, false);
+            TextView signTip = UiKit.text(ctx, "确认通过前，请完成本次审批签名。可手写，也可添加已保存签名。", 12f, Models.INK_3, false);
             body.addView(signTip);
-            approvePad = new SignaturePad(ctx, pendingApproveSign);
+            String signUser = host.store().user != null ? host.store().user.username : "";
+            approvePad = new SignaturePad(ctx, pendingApproveSign, signUser);
             LinearLayout.LayoutParams padLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
             padLp.topMargin = UiKit.dp(ctx, 8);
             body.addView(approvePad, padLp);
