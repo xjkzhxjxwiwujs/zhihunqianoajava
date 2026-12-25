@@ -29,6 +29,15 @@ public final class SignatureCodec {
     }
 
     public static boolean hasImage(String text) {
-        return text != null && !text.trim().isEmpty() && fromBase64(text) != null;
+        if (text == null || text.trim().isEmpty()) return false;
+        try {
+            byte[] bytes = Base64.decode(text, Base64.NO_WRAP);
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
+            return opts.outWidth > 0 && opts.outHeight > 0;
+        } catch (Exception e) {
+            return false;
+        }
     }
 }

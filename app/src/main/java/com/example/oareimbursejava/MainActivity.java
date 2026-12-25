@@ -831,6 +831,7 @@ public class MainActivity extends Activity implements Host {
         applyUserChrome();
         go("dashboard");
         handler.postDelayed(() -> tourOverlay.maybeStart(), 450);
+        showCompletionPrompt();
     }
 
     @Override
@@ -856,6 +857,13 @@ public class MainActivity extends Activity implements Host {
         go("dashboard");
         handler.postDelayed(() -> tourOverlay.maybeStart(), 450);
         toast("已切换账号：" + acc.name + "（" + acc.desc + "）", false);
+        showCompletionPrompt();
+    }
+
+    private void showCompletionPrompt() {
+        String tip = appStore.takeCompletionPrompt();
+        if (tip == null || tip.isEmpty()) return;
+        handler.postDelayed(() -> toast(tip, false), 700);
     }
 
     @Override
@@ -949,5 +957,11 @@ public class MainActivity extends Activity implements Host {
     @Override
     public void onBackPressed() {
         handleBack();
+    }
+
+    @Override
+    protected void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
+        super.onDestroy();
     }
 }

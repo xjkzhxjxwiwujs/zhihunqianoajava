@@ -53,9 +53,14 @@ public class AppStore {
     private static final String KEY_DETAILS = "zhx_claim_details_v1";
     private static final String KEY_PAYEE_PREFIX = "zhx_payee_";
     private static final String KEY_TOUR_PREFIX = "zhx_tour_v1_";
+    private static final String KEY_NOTIFY = "zhx_user_notices_v1";
+    private static final long BOARD_KEEP_MS = 3L * 24 * 60 * 60 * 1000;
 
     private final Context ctx;
     private final SharedPreferences prefs;
+    private final Object storeLock = new Object();
+    private List<ClaimRow> sharedCache;
+    private JSONObject detailsCache;
 
     public User user;
     public boolean mockMode = true;
@@ -175,6 +180,24 @@ public class AppStore {
     }
 
     public List<ClaimRow> readShared() {
+        synchronized (storeLock) {
+            if (sharedCache == null) sharedCache = parseSharedLocked();
+            List<ClaimRow> copy = new ArrayList<>(sharedCache.size());
+            for (ClaimRow r : sharedCache) copy.add(r.copy());
+            return copy;
+        }
+    }
+
+    public void writeShared(List<ClaimRow> list) {
+        JSONArray arr = new JSONArray();
+        for (ClaimRow r : list) arr.put(r.toJson());
+        prefs.edit().putString(KEY_SHARED, arr.toString()).apply();
+        synchronized (storeLock) {
+            sharedCache = null;
+        }
+    }
+
+    private List<ClaimRow> parseSharedLocked() {
         List<ClaimRow> list = new ArrayList<>();
         String raw = prefs.getString(KEY_SHARED, "[]");
         try {
@@ -184,12 +207,6 @@ public class AppStore {
             }
         } catch (Exception ignored) {}
         return list;
-    }
-
-    public void writeShared(List<ClaimRow> list) {
-        JSONArray arr = new JSONArray();
-        for (ClaimRow r : list) arr.put(r.toJson());
-        prefs.edit().putString(KEY_SHARED, arr.toString()).apply();
     }
 
     public void upsertShared(ClaimRow row) {
@@ -203,25 +220,55 @@ public class AppStore {
         writeShared(list);
     }
 
+    private void syncSharedByClaimNo(ClaimRow row) {
+        if (row == null || row.claimNo == null || row.claimNo.isEmpty()) return;
+        List<ClaimRow> list = readShared();
+        boolean changed = false;
+        for (int i = 0; i < list.size(); i++) {
+            ClaimRow cur = list.get(i);
+            if (cur.id == row.id) continue;
+            if (!row.claimNo.equals(cur.claimNo)) continue;
+            ClaimRow copy = row.copy();
+            copy.id = cur.id;
+            list.set(i, copy);
+            changed = true;
+        }
+        if (changed) writeShared(list);
+    }
+
     private JSONObject readDetailsMap() {
-        try {
-            return new JSONObject(prefs.getString(KEY_DETAILS, "{}"));
-        } catch (Exception e) {
-            return new JSONObject();
+        synchronized (storeLock) {
+            if (detailsCache == null) {
+                try {
+                    detailsCache = new JSONObject(prefs.getString(KEY_DETAILS, "{}"));
+                } catch (Exception e) {
+                    detailsCache = new JSONObject();
+                }
+            }
+            return detailsCache;
         }
     }
 
     public void saveDetailExtra(long claimId, ClaimDetail detail) {
-        JSONObject map = readDetailsMap();
-        try {
-            map.put(String.valueOf(claimId), detail.toExtraJson());
-            prefs.edit().putString(KEY_DETAILS, map.toString()).apply();
-        } catch (Exception ignored) {}
+        synchronized (storeLock) {
+            JSONObject map = readDetailsMap();
+            try {
+                map.put(String.valueOf(claimId), detail.toExtraJson());
+                prefs.edit().putString(KEY_DETAILS, map.toString()).apply();
+            } catch (Exception ignored) {}
+        }
     }
 
     public JSONObject loadDetailExtra(long claimId) {
         JSONObject map = readDetailsMap();
         return map.optJSONObject(String.valueOf(claimId));
+    }
+
+    private void clearStoreCache() {
+        synchronized (storeLock) {
+            sharedCache = null;
+            detailsCache = null;
+        }
     }
 
     private ClaimRow seedRow(long id, String no, String type, String typeLabel, String status, String node,
@@ -271,7 +318,8 @@ public class AppStore {
     }
 
     public void resetMockData() {
-        prefs.edit().remove(KEY_SHARED).remove(KEY_DETAILS).apply();
+        prefs.edit().remove(KEY_SHARED).remove(KEY_DETAILS).remove(KEY_NOTIFY).apply();
+        clearStoreCache();
         seedSharedData();
         if (user != null) loadMockData();
     }
@@ -362,15 +410,20 @@ public class AppStore {
         );
         mineRows = new ArrayList<>();
         Set<Long> seenMine = new HashSet<>();
+        Set<String> seenMineNos = new HashSet<>();
         for (ClaimRow r : sharedMine) {
             mineRows.add(r);
             seenMine.add(r.id);
+            if (r.claimNo != null && !r.claimNo.isEmpty()) seenMineNos.add(r.claimNo);
         }
         for (ClaimRow r : presetMine) {
-            if (!seenMine.contains(r.id)) {
-                ClaimRow ov = sharedById.get(r.id);
-                mineRows.add(ov != null ? ov.copy() : r);
-            }
+            if (seenMine.contains(r.id)) continue;
+            if (r.claimNo != null && seenMineNos.contains(r.claimNo)) continue;
+            ClaimRow ov = sharedById.get(r.id);
+            ClaimRow row = ov != null ? ov.copy() : r;
+            mineRows.add(row);
+            seenMine.add(row.id);
+            if (row.claimNo != null && !row.claimNo.isEmpty()) seenMineNos.add(row.claimNo);
         }
 
         List<ClaimRow> presetFinance = Arrays.asList(
@@ -426,6 +479,112 @@ public class AppStore {
                     "报销审批已通过",
                     "SQ-2026-0910 南京产学研合作调研出差申请已审批完结。",
                     true, "2026-09-11 10:20", "status", "CLAIM", 103L));
+        }
+        List<NotifyItem> saved = loadUserNotices(me);
+        for (int i = saved.size() - 1; i >= 0; i--) notifies.add(0, saved.get(i));
+    }
+
+    public boolean keepOnBoard(ClaimRow r) {
+        if (r == null || !"APPROVED".equals(r.status)) return false;
+        if ("TRAVEL_APPLY".equals(r.claimType)) return false;
+        long doneAt = parseTime(r.completedAt);
+        if (doneAt <= 0) return false;
+        return System.currentTimeMillis() - doneAt <= BOARD_KEEP_MS;
+    }
+
+    public List<ClaimRow> recentCompletedForBoard() {
+        List<ClaimRow> src = (user != null && user.isFinance()) ? financeRows : mineRows;
+        List<ClaimRow> out = new ArrayList<>();
+        Set<Long> seen = new HashSet<>();
+        for (ClaimRow r : src) {
+            if (!keepOnBoard(r) || !seen.add(r.id)) continue;
+            out.add(r.copy());
+        }
+        out.sort((a, b) -> Long.compare(parseTime(b.completedAt), parseTime(a.completedAt)));
+        return out;
+    }
+
+    public String takeCompletionPrompt() {
+        if (user == null) return null;
+        for (NotifyItem n : notifies) {
+            if (!n.readFlag && "status-done".equals(n.eventKey)) {
+                return n.title + "。" + n.content;
+            }
+        }
+        return null;
+    }
+
+    public void persistNoticeReads() {
+        if (user == null) return;
+        List<NotifyItem> saved = loadUserNotices(user.username);
+        if (saved.isEmpty()) return;
+        Map<Long, Boolean> reads = new LinkedHashMap<>();
+        for (NotifyItem n : notifies) reads.put(n.id, n.readFlag);
+        for (NotifyItem n : saved) {
+            Boolean flag = reads.get(n.id);
+            if (flag != null) n.readFlag = flag;
+        }
+        writeUserNotices(user.username, saved);
+    }
+
+    private void pushUserNotice(String username, NotifyItem item) {
+        if (username == null || username.isEmpty() || item == null) return;
+        List<NotifyItem> saved = loadUserNotices(username);
+        saved.add(0, item);
+        writeUserNotices(username, saved);
+    }
+
+    private List<NotifyItem> loadUserNotices(String username) {
+        List<NotifyItem> list = new ArrayList<>();
+        if (username == null || username.isEmpty()) return list;
+        try {
+            JSONObject root = new JSONObject(prefs.getString(KEY_NOTIFY, "{}"));
+            JSONArray arr = root.optJSONArray(username);
+            if (arr == null) return list;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                Long bizId = o.isNull("bizId") ? null : o.optLong("bizId");
+                list.add(new NotifyItem(
+                        o.optLong("id"),
+                        o.optString("title", ""),
+                        o.optString("content", ""),
+                        o.optBoolean("readFlag", false),
+                        o.optString("createdAt", ""),
+                        o.optString("eventKey", "status-done"),
+                        o.optString("bizType", "CLAIM"),
+                        bizId));
+            }
+        } catch (Exception ignored) {}
+        return list;
+    }
+
+    private void writeUserNotices(String username, List<NotifyItem> list) {
+        try {
+            JSONObject root = new JSONObject(prefs.getString(KEY_NOTIFY, "{}"));
+            JSONArray arr = new JSONArray();
+            for (NotifyItem n : list) {
+                JSONObject o = new JSONObject();
+                o.put("id", n.id);
+                o.put("title", n.title == null ? "" : n.title);
+                o.put("content", n.content == null ? "" : n.content);
+                o.put("readFlag", n.readFlag);
+                o.put("createdAt", n.createdAt == null ? "" : n.createdAt);
+                o.put("eventKey", n.eventKey == null ? "" : n.eventKey);
+                o.put("bizType", n.bizType == null ? "" : n.bizType);
+                if (n.bizId != null) o.put("bizId", n.bizId);
+                arr.put(o);
+            }
+            root.put(username, arr);
+            prefs.edit().putString(KEY_NOTIFY, root.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    private static long parseTime(String text) {
+        if (text == null || text.trim().isEmpty()) return 0L;
+        try {
+            return new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).parse(text.trim()).getTime();
+        } catch (Exception e) {
+            return 0L;
         }
     }
 
@@ -771,6 +930,7 @@ public class AppStore {
                 updated.currentAssigneeName = "";
                 updated.currentAssigneeUsername = "";
                 updated.timeout = false;
+                updated.completedAt = Models.fmtNow();
                 toastMsg = "已通过，单据已审批办结（演示模式）";
             }
             try {
@@ -783,10 +943,17 @@ public class AppStore {
                 detail.approvalSignatures.put(sign);
             } catch (Exception ignored) {}
             upsertShared(updated);
+            syncSharedByClaimNo(updated);
             saveDetailExtra(updated.id, detail);
             loadMockData();
             notifies.add(0, new NotifyItem(System.currentTimeMillis(), "待办已处理：通过",
                     updated.claimNo + " " + updated.reason, true, Models.fmtNow(), "notice", null, null));
+            if ("APPROVED".equals(updated.status) && !"TRAVEL_APPLY".equals(updated.claimType)) {
+                NotifyItem done = new NotifyItem(System.currentTimeMillis() + 1, "报销已办结",
+                        updated.claimNo + " " + updated.reason + " 已办结，并归入我的单据。",
+                        false, Models.fmtNow(), "status-done", "CLAIM", updated.id);
+                pushUserNotice(updated.applicantUsername, done);
+            }
         } else {
             String st = "return".equals(action) ? "RETURNED" : "REJECTED";
             updated.status = st;

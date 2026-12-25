@@ -62,6 +62,7 @@ public class SignatureView extends View {
     }
 
     public void setStamp(Bitmap bitmap) {
+        if (stamp != null && stamp != bitmap) releaseStamp();
         stamp = bitmap;
         path.reset();
         hasPoint = false;
@@ -99,9 +100,14 @@ public class SignatureView extends View {
         path.reset();
         hasPoint = false;
         pointCount = 0;
-        stamp = null;
+        releaseStamp();
         invalidate();
         notifyChanged();
+    }
+
+    private void releaseStamp() {
+        if (stamp != null && !stamp.isRecycled()) stamp.recycle();
+        stamp = null;
     }
 
     @Override
@@ -123,7 +129,7 @@ public class SignatureView extends View {
         if (action == MotionEvent.ACTION_DOWN) {
             getParent().requestDisallowInterceptTouchEvent(true);
             if (stamp != null) {
-                stamp = null;
+                releaseStamp();
                 path.reset();
                 pointCount = 0;
             }

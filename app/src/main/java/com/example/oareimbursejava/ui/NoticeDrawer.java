@@ -60,6 +60,7 @@ public class NoticeDrawer extends FrameLayout {
         TextView readAll = UiKit.btnGhost(ctx, "全部已读", true);
         readAll.setOnClickListener(v -> {
             for (NotifyItem n : host.store().notifies) n.readFlag = true;
+            host.store().persistNoticeReads();
             render();
             host.refreshChrome();
             host.toast("已全部标记为已读（本地，后端已读接口二期上线）", false);
@@ -159,6 +160,7 @@ public class NoticeDrawer extends FrameLayout {
             item.setOnClickListener(v -> {
                 if (!n.readFlag) {
                     n.readFlag = true;
+                    host.store().persistNoticeReads();
                     host.refreshChrome();
                     render();
                 }

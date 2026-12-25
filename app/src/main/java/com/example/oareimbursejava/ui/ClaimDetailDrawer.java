@@ -3,6 +3,8 @@ package com.example.oareimbursejava.ui;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.Typeface;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -15,6 +17,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import com.example.oareimbursejava.data.AppExecutors;
 import com.example.oareimbursejava.data.AppStore;
 import com.example.oareimbursejava.model.Models;
 import com.example.oareimbursejava.model.Models.ClaimDetail;
@@ -62,6 +65,8 @@ public class ClaimDetailDrawer extends FrameLayout {
     public void close() {
         if (getVisibility() != View.VISIBLE) return;
         UiMotion.fadeOut(this, () -> {
+            recycleBitmaps(drawerPanel);
+            drawerPanel.removeAllViews();
             openClaimId = null;
             openTodoId = null;
         });
@@ -110,6 +115,7 @@ public class ClaimDetailDrawer extends FrameLayout {
     private void render(ClaimDetail d, Long todoId) {
         Context ctx = getContext();
         AppStore st = host.store();
+        recycleBitmaps(drawerPanel);
         drawerPanel.removeAllViews();
         detailScroll = null;
         opinionEt = null;
@@ -387,12 +393,24 @@ public class ClaimDetailDrawer extends FrameLayout {
             btns.setOrientation(LinearLayout.HORIZONTAL);
             TextView pdfBtn = UiKit.btnGhost(ctx, "↓ 导出 PDF", false);
             pdfBtn.setOnClickListener(v -> {
-                try {
-                    File f = host.store().exportClaimPdf(form.id);
-                    host.toast("PDF 已导出\n" + f.getAbsolutePath(), false);
-                } catch (Exception e) {
-                    host.toast("导出失败：" + e.getMessage(), true);
-                }
+                pdfBtn.setEnabled(false);
+                host.toast("正在导出 PDF…", false);
+                final long claimId = form.id;
+                AppExecutors.io(() -> {
+                    try {
+                        File f = host.store().exportClaimPdf(claimId);
+                        AppExecutors.main(() -> {
+                            pdfBtn.setEnabled(true);
+                            host.toast("PDF 已导出\n" + f.getAbsolutePath(), false);
+                        });
+                    } catch (Exception e) {
+                        String msg = e.getMessage() == null ? "导出失败" : e.getMessage();
+                        AppExecutors.main(() -> {
+                            pdfBtn.setEnabled(true);
+                            host.toast("导出失败：" + msg, true);
+                        });
+                    }
+                });
             });
             btns.addView(pdfBtn, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
 
@@ -427,11 +445,11 @@ public class ClaimDetailDrawer extends FrameLayout {
 
     private void addSignaturePreview(LinearLayout parent, Context ctx, String title, String image) {
         parent.addView(sectionTitle(ctx, title));
-        if (!SignatureCodec.hasImage(image)) {
+        ImageView view = signatureImage(ctx, image, 96);
+        if (view == null) {
             parent.addView(UiKit.text(ctx, "尚未留存签名", 12.5f, Models.INK_3, false));
             return;
         }
-        ImageView view = signatureImage(ctx, image, 96);
         parent.addView(view, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, UiKit.dp(ctx, 96)));
     }
 
@@ -441,9 +459,27 @@ public class ClaimDetailDrawer extends FrameLayout {
         view.setBackground(UiKit.roundBg(ctx, Models.SUBTLE, Models.LINE, 1f, 8f));
         view.setPadding(UiKit.dp(ctx, 8), UiKit.dp(ctx, 6), UiKit.dp(ctx, 8), UiKit.dp(ctx, 6));
         Bitmap bitmap = SignatureCodec.fromBase64(image);
-        if (bitmap != null) view.setImageBitmap(bitmap);
+        if (bitmap == null) return null;
+        view.setImageBitmap(bitmap);
         view.setContentDescription("签名");
         return view;
+    }
+
+    private void recycleBitmaps(View root) {
+        if (root instanceof ImageView) {
+            ImageView image = (ImageView) root;
+            Drawable drawable = image.getDrawable();
+            image.setImageDrawable(null);
+            if (drawable instanceof BitmapDrawable) {
+                Bitmap bitmap = ((BitmapDrawable) drawable).getBitmap();
+                if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+            }
+            return;
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) recycleBitmaps(group.getChildAt(i));
+        }
     }
 
     private TextView sectionTitle(Context ctx, String title) {
@@ -522,8 +558,8 @@ public class ClaimDetailDrawer extends FrameLayout {
         body.addView(UiKit.text(ctx, n.nodeName, 12.5f, Models.INK, true));
         String sub = n.assigneeName + (!n.actedAt.isEmpty() ? " · " + Models.fmtTime(n.actedAt) : ("TODO".equals(st) ? " · 等待中" : ""));
         body.addView(UiKit.text(ctx, sub, 11.5f, Models.INK_3, false));
-        if (SignatureCodec.hasImage(n.signatureImage)) {
-            ImageView sign = signatureImage(body.getContext(), n.signatureImage, 72);
+        ImageView sign = signatureImage(body.getContext(), n.signatureImage, 72);
+        if (sign != null) {
             LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, UiKit.dp(body.getContext(), 72));
             slp.topMargin = UiKit.dp(body.getContext(), 6);
             body.addView(sign, slp);

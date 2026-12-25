@@ -305,6 +305,7 @@ public final class Models {
         public String sponsor = "";
         public boolean timeout = false;
         public String lastReturnComment = "";
+        public String completedAt = "";
 
         public ClaimRow copy() {
             ClaimRow c = new ClaimRow();
@@ -326,6 +327,7 @@ public final class Models {
             c.sponsor = sponsor;
             c.timeout = timeout;
             c.lastReturnComment = lastReturnComment;
+            c.completedAt = completedAt;
             return c;
         }
 
@@ -350,6 +352,7 @@ public final class Models {
                 o.put("sponsor", sponsor);
                 o.put("timeout", timeout);
                 o.put("lastReturnComment", lastReturnComment);
+                o.put("completedAt", completedAt == null ? "" : completedAt);
             } catch (Exception ignored) {}
             return o;
         }
@@ -375,6 +378,7 @@ public final class Models {
             r.sponsor = o.optString("sponsor", "");
             r.timeout = o.optBoolean("timeout", false);
             r.lastReturnComment = o.optString("lastReturnComment", "");
+            r.completedAt = o.optString("completedAt", "");
             return r;
         }
     }

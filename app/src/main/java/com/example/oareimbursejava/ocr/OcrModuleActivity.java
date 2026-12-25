@@ -20,6 +20,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import com.example.oareimbursejava.data.AppExecutors;
 import com.example.oareimbursejava.model.Models;
 import com.example.oareimbursejava.ui.UiKit;
 
@@ -48,6 +49,7 @@ public class OcrModuleActivity extends Activity {
     private byte[] fileBytes;
     private boolean pdf;
     private boolean busy;
+    private boolean destroyed;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -201,27 +203,42 @@ public class OcrModuleActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != REQUEST_PICK || resultCode != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
-        try (InputStream in = getContentResolver().openInputStream(uri)) {
-            if (in == null) throw new IllegalStateException("无法读取文件");
-            ByteArrayOutputStream raw = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) >= 0) raw.write(buf, 0, n);
-            byte[] bytes = raw.toByteArray();
-            pdf = looksLikePdf(bytes);
-            fileBytes = pdf ? bytes : compressJpeg(bytes);
-            fileNameTv.setText(pdf ? "已选择 PDF，将识别第 1 页" : "已选择图片，约 " + (fileBytes.length / 1024) + " KB");
-            if (pdf) {
-                preview.setImageDrawable(null);
-            } else {
-                preview.setImageBitmap(BitmapFactory.decodeByteArray(fileBytes, 0, fileBytes.length));
+        statusTv.setTextColor(Models.INK_2);
+        statusTv.setText("正在读取文件…");
+        AppExecutors.io(() -> {
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new IllegalStateException("无法读取文件");
+                ByteArrayOutputStream raw = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) >= 0) raw.write(buf, 0, n);
+                byte[] bytes = raw.toByteArray();
+                boolean isPdf = looksLikePdf(bytes);
+                byte[] payload = isPdf ? bytes : compressJpeg(bytes);
+                Bitmap previewBmp = isPdf ? null : decodePreview(payload);
+                AppExecutors.main(() -> {
+                    if (destroyed) {
+                        if (previewBmp != null) previewBmp.recycle();
+                        return;
+                    }
+                    pdf = isPdf;
+                    fileBytes = payload;
+                    fileNameTv.setText(isPdf ? "已选择 PDF，将识别第 1 页" : "已选择图片，约 " + (payload.length / 1024) + " KB");
+                    recyclePreview();
+                    if (isPdf) preview.setImageDrawable(null);
+                    else preview.setImageBitmap(previewBmp);
+                    statusTv.setText("");
+                });
+            } catch (Exception e) {
+                String msg = e.getMessage() == null ? "读取失败" : e.getMessage();
+                AppExecutors.main(() -> {
+                    if (destroyed) return;
+                    fileBytes = null;
+                    statusTv.setTextColor(Models.RED);
+                    statusTv.setText(msg);
+                });
             }
-            statusTv.setText("");
-        } catch (Exception e) {
-            fileBytes = null;
-            statusTv.setTextColor(Models.RED);
-            statusTv.setText(e.getMessage() == null ? "读取失败" : e.getMessage());
-        }
+        });
     }
 
     private void run(String action) {
@@ -250,22 +267,25 @@ public class OcrModuleActivity extends Activity {
         resultBox.removeAllViews();
         final byte[] payload = fileBytes;
         final boolean isPdf = pdf;
-        new Thread(() -> {
+        AppExecutors.io(() -> {
             try {
                 TencentOcrClient.Result result = TencentOcrClient.ACTION_TABLE.equals(action)
                         ? TencentOcrClient.recognizeTable(id, key, payload, isPdf)
                         : TencentOcrClient.recognizeGeneral(id, key, payload, isPdf);
-                main.post(() -> showResult(result));
+                AppExecutors.main(() -> {
+                    if (!destroyed) showResult(result);
+                });
             } catch (Exception e) {
                 String msg = e.getMessage() == null ? "识别失败" : e.getMessage();
-                main.post(() -> {
+                AppExecutors.main(() -> {
+                    if (destroyed) return;
                     busy = false;
                     setButtonsEnabled(true);
                     statusTv.setTextColor(Models.RED);
                     statusTv.setText(msg);
                 });
             }
-        }).start();
+        });
     }
 
     private void showResult(TencentOcrClient.Result result) {
@@ -337,5 +357,35 @@ public class OcrModuleActivity extends Activity {
         bitmap.compress(Bitmap.CompressFormat.JPEG, 82, out);
         bitmap.recycle();
         return out.toByteArray();
+    }
+
+    private static Bitmap decodePreview(byte[] source) {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(source, 0, source.length, bounds);
+        int longEdge = Math.max(bounds.outWidth, bounds.outHeight);
+        int sample = 1;
+        while (longEdge / sample > 960) sample *= 2;
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inSampleSize = sample;
+        return BitmapFactory.decodeByteArray(source, 0, source.length, opts);
+    }
+
+    private void recyclePreview() {
+        if (preview.getDrawable() instanceof android.graphics.drawable.BitmapDrawable) {
+            Bitmap old = ((android.graphics.drawable.BitmapDrawable) preview.getDrawable()).getBitmap();
+            preview.setImageDrawable(null);
+            if (old != null && !old.isRecycled()) old.recycle();
+        } else {
+            preview.setImageDrawable(null);
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        destroyed = true;
+        recyclePreview();
+        main.removeCallbacksAndMessages(null);
+        super.onDestroy();
     }
 }

@@ -217,6 +217,12 @@ public class FaqPage extends LinearLayout {
         showResults(catName + "（共 " + items.size() + " 条）", items, false);
     }
 
+    @Override
+    protected void onDetachedFromWindow() {
+        handler.removeCallbacksAndMessages(null);
+        super.onDetachedFromWindow();
+    }
+
     private void doSearch() {
         String kw = searchInput.getText().toString().trim();
         if (kw.isEmpty()) { showDefault(); return; }

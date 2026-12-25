@@ -196,6 +196,7 @@ public class DashboardPage extends LinearLayout {
         boolean isTodoMode = false;
         String prefix = "", countStr = "", suffix = "";
 
+        List<ClaimRow> recentDone = new ArrayList<>();
         if ("current".equals(f)) {
             if (isAp && !st.todoRows.isEmpty()) {
                 list.addAll(st.todoRows);
@@ -204,6 +205,10 @@ public class DashboardPage extends LinearLayout {
             } else {
                 for (ClaimRow r : rows) if ("APPROVING".equals(r.status)) list.add(r);
                 prefix = "当前有 "; countStr = String.valueOf(list.size()); suffix = " 张单据正在审批，点击可查看详情";
+            }
+            recentDone.addAll(st.recentCompletedForBoard());
+            if (!recentDone.isEmpty()) {
+                suffix = suffix + "。已办结单据在下方保留 3 天";
             }
         } else if ("done".equals(f)) {
             for (ClaimRow r : rows) if ("APPROVED".equals(r.status)) list.add(r);
@@ -231,7 +236,7 @@ public class DashboardPage extends LinearLayout {
         }
         pbSub.setText(ssb);
 
-        if (list.isEmpty()) {
+        if (list.isEmpty() && recentDone.isEmpty()) {
             String emptyTip = "current".equals(f) ? "当前没有进行中的单据"
                     : "done".equals(f) ? "暂无已完成的单据"
                     : "todo".equals(f) ? (isAp ? "暂无待您处理的单据" : "当前账号无待处理任务")
@@ -243,10 +248,24 @@ public class DashboardPage extends LinearLayout {
         int max = Math.min(5, list.size());
         for (int i = 0; i < max; i++) {
             ClaimRow r = list.get(i);
-            View lane = buildLaneCard(ctx, r, isTodoMode);
+            View lane = buildLaneCard(ctx, r, isTodoMode && r.todoId != null);
             LayoutParams llp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
             if (i > 0) llp.topMargin = UiKit.dp(ctx, 10);
             pbLanes.addView(lane, llp);
+        }
+        if (!recentDone.isEmpty()) {
+            TextView keepTip = UiKit.text(ctx, "近 3 天已办结", 12.5f, Models.INK_3, true);
+            LayoutParams tipLp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            tipLp.topMargin = UiKit.dp(ctx, list.isEmpty() ? 0 : 14);
+            tipLp.bottomMargin = UiKit.dp(ctx, 8);
+            pbLanes.addView(keepTip, tipLp);
+            for (int i = 0; i < recentDone.size(); i++) {
+                ClaimRow r = recentDone.get(i);
+                View lane = buildLaneCard(ctx, r, false);
+                LayoutParams llp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+                if (i > 0) llp.topMargin = UiKit.dp(ctx, 10);
+                pbLanes.addView(lane, llp);
+            }
         }
     }
 
@@ -266,6 +285,12 @@ public class DashboardPage extends LinearLayout {
         head1.setGravity(Gravity.CENTER_VERTICAL);
         String cKey = "TRAVEL_APPLY".equals(r.claimType) ? "blue" : "green";
         head1.addView(UiKit.tag(ctx, r.typeLabel, cKey));
+        if ("APPROVED".equals(r.status)) {
+            TextView doneTag = UiKit.tag(ctx, "已办结", "green");
+            LayoutParams dlp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+            dlp.leftMargin = UiKit.dp(ctx, 6);
+            head1.addView(doneTag, dlp);
+        }
         if (r.timeout) {
             TextView sla = UiKit.tag(ctx, "已超时", "orange");
             LayoutParams slp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
@@ -284,7 +309,11 @@ public class DashboardPage extends LinearLayout {
         rlp.topMargin = UiKit.dp(ctx, 6);
         lane.addView(reasonTv, rlp);
 
-        TextView metaTv = UiKit.text(ctx, r.claimNo + "  ·  " + Models.fmtTime(r.createdAt), 11.5f, Models.INK_3, false);
+        String meta = r.claimNo + "  ·  " + Models.fmtTime(r.createdAt);
+        if ("APPROVED".equals(r.status) && r.completedAt != null && !r.completedAt.isEmpty()) {
+            meta = r.claimNo + "  ·  办结于 " + Models.fmtTime(r.completedAt) + "  ·  看板保留 3 天";
+        }
+        TextView metaTv = UiKit.text(ctx, meta, 11.5f, Models.INK_3, false);
         LayoutParams mlp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         mlp.topMargin = UiKit.dp(ctx, 2);
         lane.addView(metaTv, mlp);
