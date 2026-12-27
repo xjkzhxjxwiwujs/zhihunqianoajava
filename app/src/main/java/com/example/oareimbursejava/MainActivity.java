@@ -646,6 +646,7 @@ public class MainActivity extends Activity implements Host {
         librarySplash.setAlpha(1f);
         librarySplash.setVisibility(View.VISIBLE);
         loginView.resetCaptcha();
+        loginView.resetLoginGuard();
     }
 
     private void showAppShell() {

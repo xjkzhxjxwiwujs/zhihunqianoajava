@@ -392,7 +392,7 @@ public class AppStore {
 
                 seedRow(302001, "BX-2026-0920-003", "TRAVEL_CLAIM", "差旅报销", "APPROVING", "LEADER", 4120.60, "2026-09-20 15:48", "王老师", "wang", "深圳智能传感项目联合攻关差旅费", "李主任", "li", "", true),
                 seedRow(302002, "CG-2026-0919-001", "PURCHASE", "大批物资采购", "APPROVING", "LEADER", 28500.0, "2026-09-19 11:22", "王老师", "wang", "实验室服务器及网络设备集中采购", "李主任", "li", "", false),
-                seedRow(302003, "HD-2026-0918-001", "ACTIVITY", "学生活动/竞赛经费", "APPROVING", "LEADER", 3200.0, "2026-09-18 09:15", "王老师", "wang", "全国大学生电子设计竞赛队伍集训经费", "李主任", "li", "", false),
+                seedRow(302003, "HD-2026-0918-001", "ACTIVITY", "学生活动/竞赛经费", "APPROVING", "STUDENT_AFFAIR", 3200.0, "2026-09-18 09:15", "王老师", "wang", "全国大学生电子设计竞赛队伍集训经费", "李主任", "li", "", false),
                 seedRow(302004, "BX-2026-0917-004", "TRAVEL_CLAIM", "差旅报销", "APPROVING", "FINANCE", 1289.0, "2026-09-17 13:40", "王老师", "wang", "市内教学调研交通费报销", "陈会计", "chen", "", true),
                 seedRow(302005, "KY-2026-0914-002", "FUND", "科研/项目基金", "APPROVING", "COLLEGE", 32800.0, "2026-09-14 10:30", "王老师", "wang", "国家自然科学基金项目版面费与专利申请费", "周院长", "zhou", "", false),
                 seedRow(302006, "SQ-2026-0913-002", "TRAVEL_APPLY", "出差申请", "APPROVED", null, 5600.0, "2026-09-13 09:00", "王老师", "wang", "赴苏州开展项目对接出差申请", "", "", "", false),
@@ -402,7 +402,35 @@ public class AppStore {
         for (ClaimRow r : seed) out.add(0, r);
         writeShared(out);
         }
+        repairApprovingNodes();
         ensureInvoiceSampleClaims();
+    }
+
+    /** 审批中单据的当前节点必须落在该申请人的链路上，避免错派后直接办结。 */
+    private void repairApprovingNodes() {
+        List<ClaimRow> list = readShared();
+        boolean changed = false;
+        for (ClaimRow r : list) {
+            fillApplicantIdentity(r);
+            if (!"APPROVING".equals(r.status)) continue;
+            List<String> chain = Models.claimChain(r);
+            if (chain.isEmpty()) continue;
+            String node = r.currentNode;
+            if (node == null || !chain.contains(node)) {
+                node = chain.get(0);
+                r.currentNode = node;
+                changed = true;
+            }
+            Assignee na = Models.NODE_ASSIGNEE.get(node);
+            String curUser = r.currentAssigneeUsername == null ? "" : r.currentAssigneeUsername;
+            String curName = r.currentAssigneeName == null ? "" : r.currentAssigneeName;
+            if (na != null && (!na.username.equals(curUser) || !na.name.equals(curName))) {
+                r.currentAssigneeUsername = na.username;
+                r.currentAssigneeName = na.name;
+                changed = true;
+            }
+        }
+        if (changed) writeShared(list);
     }
 
     public void resetMockData() {
@@ -414,6 +442,7 @@ public class AppStore {
 
     public void loadMockData() {
         if (user == null) return;
+        repairApprovingNodes();
         boolean ap = user.isApprover();
         boolean fin = user.isFinance();
         String myName = user.realName;
@@ -465,6 +494,19 @@ public class AppStore {
         }
         if (!sharedTodos.isEmpty() && !ap && !fin && !user.hasRole("COLLEGE")) {
             todoRows = new ArrayList<>(sharedTodos);
+        }
+        if (user.hasRole("ADMIN")) {
+            Set<Long> have = new HashSet<>();
+            for (ClaimRow r : todoRows) have.add(r.id);
+            for (ClaimRow r : shared) {
+                if (!"APPROVING".equals(r.status) || !"FINANCE".equals(r.currentNode)) continue;
+                if (!have.add(r.id)) continue;
+                ClaimRow c = r.copy();
+                String idStr = String.valueOf(r.id);
+                String tail = idStr.length() > 5 ? idStr.substring(idStr.length() - 5) : idStr;
+                c.todoId = Long.parseLong("9" + tail);
+                todoRows.add(c);
+            }
         }
         // 已处理过的预设待办不再显示
         Set<Long> sharedIds = new HashSet<>();
@@ -1084,6 +1126,11 @@ public class AppStore {
         ClaimRow todo = findTodoByTodoId(todoId);
         if (todo == null) return new DecideResult(false, "待办不存在");
         fillApplicantIdentity(todo);
+        boolean assigneeOk = user != null && user.username.equals(todo.currentAssigneeUsername);
+        boolean adminFinance = user != null && user.hasRole("ADMIN") && "FINANCE".equals(todo.currentNode);
+        if (!assigneeOk && !adminFinance) {
+            return new DecideResult(false, "当前账号不是该节点审批人");
+        }
 
         ClaimDetail detail = buildDetail(todo);
         boolean isFinNode = "FINANCE".equals(todo.currentNode) && user != null && user.isFinance() && !"TRAVEL_APPLY".equals(todo.claimType);
@@ -1102,7 +1149,10 @@ public class AppStore {
         if ("pass".equals(action)) {
             List<String> chain = Models.claimChain(updated);
             int idx = updated.currentNode != null ? chain.indexOf(updated.currentNode) : -1;
-            if (idx >= 0 && idx < chain.size() - 1) {
+            if (idx < 0) {
+                return new DecideResult(false, "当前节点不在审批链路中，请重置演示数据后重试");
+            }
+            if (idx < chain.size() - 1) {
                 String nextNode = chain.get(idx + 1);
                 Assignee na = Models.NODE_ASSIGNEE.get(nextNode);
                 updated.status = "APPROVING";

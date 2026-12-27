@@ -945,60 +945,49 @@ public final class Models {
         return new ArrayList<>(set);
     }
 
-    public static List<String> claimChain(ClaimRow r) {
-        User u = MOCK_USERS.get(r.applicantUsername);
-        String idt = (u != null && u.identity != null) ? u.identity : "teacher";
-        boolean needAdvisor = ("FUND".equals(r.claimType) || "PURCHASE".equals(r.claimType) || "ACTIVITY".equals(r.claimType))
+    public static List<String> claimChainFor(String claimType, String identity) {
+        String idt = (identity != null && !identity.isEmpty()) ? identity : "teacher";
+        boolean needAdvisor = ("FUND".equals(claimType) || "PURCHASE".equals(claimType) || "ACTIVITY".equals(claimType))
                 && "student".equals(idt);
-        if ("TRAVEL_APPLY".equals(r.claimType)) return Arrays.asList("LEADER", "COLLEGE");
-        if ("FUND".equals(r.claimType)) return needAdvisor
+        if ("TRAVEL_APPLY".equals(claimType)) return Arrays.asList("LEADER", "COLLEGE");
+        if ("FUND".equals(claimType)) return needAdvisor
                 ? Arrays.asList("TEACHER_SPONSOR", "COLLEGE", "FINANCE")
                 : Arrays.asList("COLLEGE", "FINANCE");
-        if ("PURCHASE".equals(r.claimType)) return needAdvisor
+        if ("PURCHASE".equals(claimType)) return needAdvisor
                 ? Arrays.asList("TEACHER_SPONSOR", "LEADER", "ASSET", "FINANCE")
                 : Arrays.asList("LEADER", "ASSET", "FINANCE");
-        if ("ACTIVITY".equals(r.claimType)) return needAdvisor
+        if ("ACTIVITY".equals(claimType)) return needAdvisor
                 ? Arrays.asList("TEACHER_SPONSOR", "STUDENT_AFFAIR", "FINANCE")
                 : Arrays.asList("STUDENT_AFFAIR", "FINANCE");
         return Arrays.asList("LEADER", "FINANCE");
     }
 
+    public static List<String> claimChain(ClaimRow r) {
+        User u = r == null ? null : MOCK_USERS.get(r.applicantUsername);
+        String idt = (u != null && u.identity != null) ? u.identity : "teacher";
+        return claimChainFor(r == null ? "" : r.claimType, idt);
+    }
+
+    public static Assignee assigneeOf(String node) {
+        Assignee na = NODE_ASSIGNEE.get(node);
+        if (na != null) return na;
+        String label = NODE_LABEL.getOrDefault(node, node == null ? "" : node);
+        return new Assignee(label, "", node == null ? "" : node);
+    }
+
     public static Assignee nextAssignee(String claimType, String applicantIdentity) {
-        String idt = (applicantIdentity != null && !applicantIdentity.isEmpty()) ? applicantIdentity : "teacher";
-        boolean needSponsor = ("FUND".equals(claimType) || "PURCHASE".equals(claimType) || "ACTIVITY".equals(claimType))
-                && "student".equals(idt);
-        if (needSponsor) return new Assignee("王老师", "wang", "TEACHER_SPONSOR");
-        if ("FUND".equals(claimType)) return new Assignee("周院长", "zhou", "COLLEGE");
-        if ("PURCHASE".equals(claimType)) return new Assignee("李主任", "li", "LEADER");
-        if ("ACTIVITY".equals(claimType)) return new Assignee("李主任", "li", "LEADER");
-        return new Assignee("李主任", "li", "LEADER");
+        List<String> chain = claimChainFor(claimType, applicantIdentity);
+        return assigneeOf(chain.isEmpty() ? "LEADER" : chain.get(0));
     }
 
     public static List<ChainPreviewNode> mockChainPreview(String claimType, String identity) {
-        String idt = (identity != null && !identity.isEmpty()) ? identity : "teacher";
-        boolean needSponsor = ("FUND".equals(claimType) || "PURCHASE".equals(claimType) || "ACTIVITY".equals(claimType))
-                && "student".equals(idt);
         List<ChainPreviewNode> nodes = new ArrayList<>();
-        if (needSponsor) {
-            String sponsorLabel = "FUND".equals(claimType) ? "指导老师（项目负责人）" : "指导老师";
-            nodes.add(new ChainPreviewNode("TEACHER_SPONSOR", sponsorLabel, NODE_ASSIGNEE.get("TEACHER_SPONSOR").name));
-        }
-        if ("TRAVEL_APPLY".equals(claimType)) {
-            nodes.add(new ChainPreviewNode("LEADER", NODE_LABEL.get("LEADER"), NODE_ASSIGNEE.get("LEADER").name));
-            nodes.add(new ChainPreviewNode("COLLEGE", NODE_LABEL.get("COLLEGE"), NODE_ASSIGNEE.get("COLLEGE").name));
-        } else if ("TRAVEL_CLAIM".equals(claimType)) {
-            nodes.add(new ChainPreviewNode("LEADER", NODE_LABEL.get("LEADER"), NODE_ASSIGNEE.get("LEADER").name));
-            nodes.add(new ChainPreviewNode("FINANCE", NODE_LABEL.get("FINANCE"), NODE_ASSIGNEE.get("FINANCE").name));
-        } else if ("FUND".equals(claimType)) {
-            nodes.add(new ChainPreviewNode("COLLEGE", NODE_LABEL.get("COLLEGE"), NODE_ASSIGNEE.get("COLLEGE").name));
-            nodes.add(new ChainPreviewNode("FINANCE", NODE_LABEL.get("FINANCE"), NODE_ASSIGNEE.get("FINANCE").name));
-        } else if ("PURCHASE".equals(claimType)) {
-            nodes.add(new ChainPreviewNode("LEADER", NODE_LABEL.get("LEADER"), NODE_ASSIGNEE.get("LEADER").name));
-            nodes.add(new ChainPreviewNode("ASSET", NODE_LABEL.get("ASSET"), NODE_ASSIGNEE.get("ASSET").name));
-            nodes.add(new ChainPreviewNode("FINANCE", NODE_LABEL.get("FINANCE"), NODE_ASSIGNEE.get("FINANCE").name));
-        } else if ("ACTIVITY".equals(claimType)) {
-            nodes.add(new ChainPreviewNode("STUDENT_AFFAIR", NODE_LABEL.get("STUDENT_AFFAIR"), NODE_ASSIGNEE.get("STUDENT_AFFAIR").name));
-            nodes.add(new ChainPreviewNode("FINANCE", NODE_LABEL.get("FINANCE"), NODE_ASSIGNEE.get("FINANCE").name));
+        for (String node : claimChainFor(claimType, identity)) {
+            String label = NODE_LABEL.getOrDefault(node, node);
+            if ("TEACHER_SPONSOR".equals(node) && "FUND".equals(claimType)) {
+                label = "指导老师（项目负责人）";
+            }
+            nodes.add(new ChainPreviewNode(node, label, assigneeOf(node).name));
         }
         return nodes;
     }

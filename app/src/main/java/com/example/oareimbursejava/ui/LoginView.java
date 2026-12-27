@@ -1,8 +1,11 @@
 package com.example.oareimbursejava.ui;
 
+import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.os.CancellationSignal;
 import android.text.InputType;
 import android.text.method.PasswordTransformationMethod;
 import android.util.TypedValue;
@@ -19,6 +22,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.example.oareimbursejava.model.Models;
+import com.example.oareimbursejava.sensor.FingerprintAuth;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -32,6 +36,11 @@ public class LoginView extends ScrollView {
     private final CaptchaView captchaView;
     private final List<TextView> chipViews = new ArrayList<>();
     private final List<String> chipUsers = new ArrayList<>();
+    private final TextView lockHint;
+    private int credFailCount;
+    private boolean fingerprintRequired;
+    private AlertDialog gateDialog;
+    private CancellationSignal fingerprintSignal;
 
     public LoginView(Context ctx, Host host) {
         super(ctx);
@@ -99,6 +108,12 @@ public class LoginView extends ScrollView {
         loginBtn.setOnClickListener(v -> submitLogin());
         card.addView(loginBtn, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
+        lockHint = UiKit.text(ctx, "", 12f, Models.ORANGE, false);
+        lockHint.setVisibility(View.GONE);
+        LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        hintLp.topMargin = UiKit.dp(ctx, 8);
+        card.addView(lockHint, hintLp);
+
         captchaInput.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_DONE || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
                 submitLogin();
@@ -162,6 +177,21 @@ public class LoginView extends ScrollView {
         captchaInput.setText("");
     }
 
+    public void resetLoginGuard() {
+        credFailCount = 0;
+        fingerprintRequired = false;
+        cancelFingerprint();
+        dismissGate();
+        refreshLockHint();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        cancelFingerprint();
+        dismissGate();
+        super.onDetachedFromWindow();
+    }
+
     public void fillDemo(String username) {
         accountInput.setText(username);
         passwordInput.setText(Models.DEMO_PASSWORD);
@@ -177,6 +207,10 @@ public class LoginView extends ScrollView {
     }
 
     private void submitLogin() {
+        if (fingerprintRequired) {
+            showFingerprintGate();
+            return;
+        }
         String u = accountInput.getText().toString().trim();
         String p = passwordInput.getText().toString();
         String cap = captchaInput.getText().toString().trim();
@@ -195,6 +229,7 @@ public class LoginView extends ScrollView {
         }
         Models.User user = Models.MOCK_USERS.get(u);
         if (user != null && Models.DEMO_PASSWORD.equals(p)) {
+            resetLoginGuard();
             host.store().user = user;
             host.store().mockMode = true;
             host.store().loadMockData();
@@ -202,8 +237,118 @@ public class LoginView extends ScrollView {
             host.onLoginSuccess();
             host.toast("登录成功（演示模式）：" + user.realName, false);
         } else {
-            host.toast("账号或密码错误", true);
+            credFailCount++;
             resetCaptcha();
+            if (credFailCount >= 3) {
+                fingerprintRequired = true;
+                refreshLockHint();
+                host.toast("账号或密码已连续输错 3 次，请先完成指纹核验", true);
+                showFingerprintGate();
+            } else {
+                host.toast("账号或密码错误，还可再试 " + (3 - credFailCount) + " 次", true);
+            }
+        }
+    }
+
+    private void showFingerprintGate() {
+        Activity activity = activity();
+        if (activity == null) {
+            host.toast("当前页面无法发起指纹核验", true);
+            return;
+        }
+        dismissGate();
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(UiKit.dp(activity, 20), UiKit.dp(activity, 8), UiKit.dp(activity, 20), UiKit.dp(activity, 4));
+        TextView msg = UiKit.text(activity,
+                "账号或密码已连续输错 3 次。请用本机指纹核验身份。演示时可直接点「演示跳过」。",
+                13.5f, Models.INK_2, false);
+        msg.setLineSpacing(UiKit.dp(activity, 2), 1f);
+        box.addView(msg);
+        String unavailable = FingerprintAuth.unavailableReason(activity);
+        if (unavailable != null) {
+            TextView why = UiKit.text(activity, unavailable, 12.5f, Models.ORANGE, false);
+            LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            wlp.topMargin = UiKit.dp(activity, 8);
+            box.addView(why, wlp);
+        }
+
+        gateDialog = new AlertDialog.Builder(activity)
+                .setTitle("指纹核验")
+                .setView(box)
+                .setCancelable(true)
+                .setPositiveButton("开始指纹核验", null)
+                .setNegativeButton("演示跳过", (d, w) -> unlockAfterFingerprint("已跳过指纹核验，可重新登录"))
+                .create();
+        gateDialog.setOnShowListener(d -> gateDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> startFingerprint()));
+        gateDialog.setOnCancelListener(d -> host.toast("请完成指纹核验，或点演示跳过", true));
+        gateDialog.show();
+    }
+
+    private void startFingerprint() {
+        Activity activity = activity();
+        if (activity == null) return;
+        cancelFingerprint();
+        fingerprintSignal = FingerprintAuth.authenticate(activity, new FingerprintAuth.Callback() {
+            @Override
+            public void onSuccess() {
+                unlockAfterFingerprint("指纹核验通过，请重新输入账号和密码");
+            }
+
+            @Override
+            public void onFailed(String message) {
+                host.toast(message, true);
+            }
+
+            @Override
+            public void onUnavailable(String message) {
+                host.toast(message, true);
+            }
+
+            @Override
+            public void onCancelled() {
+                host.toast("已取消指纹核验，可再试或点演示跳过", true);
+            }
+        });
+    }
+
+    private void unlockAfterFingerprint(String message) {
+        fingerprintRequired = false;
+        credFailCount = 0;
+        cancelFingerprint();
+        dismissGate();
+        refreshLockHint();
+        resetCaptcha();
+        host.toast(message, false);
+    }
+
+    private void refreshLockHint() {
+        if (lockHint == null) return;
+        if (fingerprintRequired) {
+            lockHint.setVisibility(View.VISIBLE);
+            lockHint.setText("账号或密码错误次数过多，请先完成指纹核验。演示时可直接跳过。");
+        } else {
+            lockHint.setVisibility(View.GONE);
+            lockHint.setText("");
+        }
+    }
+
+    private Activity activity() {
+        Context ctx = getContext();
+        return ctx instanceof Activity ? (Activity) ctx : null;
+    }
+
+    private void cancelFingerprint() {
+        if (fingerprintSignal != null) {
+            fingerprintSignal.cancel();
+            fingerprintSignal = null;
+        }
+    }
+
+    private void dismissGate() {
+        if (gateDialog != null) {
+            if (gateDialog.isShowing()) gateDialog.dismiss();
+            gateDialog = null;
         }
     }
 

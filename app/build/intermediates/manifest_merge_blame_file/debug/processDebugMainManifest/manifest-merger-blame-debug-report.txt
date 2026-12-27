@@ -122,7 +122,7 @@
 68                android:resource="@xml/file_paths" />
 68-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:46:17-51
 69        </provider>
-70        <!-- 手写签批、生物识别均为独立测试页，不从报销流程进入。 -->
+70        <!-- 手写签批测试页。登录连续输错后的指纹核验走系统 BiometricPrompt。 -->
 71        <activity
 71-->E:\CodeWork\androidkaifa\oa-reimburse-java\zhihunqianoajava\app\src\main\AndroidManifest.xml:49:9-51:40
 72            android:name="com.example.oareimbursejava.sign.SignatureLabActivity"

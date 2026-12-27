@@ -188,7 +188,9 @@ public class WizardPage extends LinearLayout {
             legs.clear();
             legs.addAll(d.legs);
         } else {
-            this.sourceApplyId = d.sourceApplyId != null ? d.sourceApplyId : 301L;
+            this.projectId = d.projectId;
+            this.sourceApplyId = "TRAVEL_CLAIM".equals(type)
+                    ? (d.sourceApplyId != null ? d.sourceApplyId : 301L) : d.sourceApplyId;
             this.payeeBank = d.payeeBank;
             this.payeeAccount = d.payeeAccount != null && !d.payeeAccount.isEmpty() ? d.payeeAccount : "";
             expenses.clear();
@@ -331,6 +333,8 @@ public class WizardPage extends LinearLayout {
         Context ctx = getContext();
         AppStore st = host.store();
         boolean isApply = "TRAVEL_APPLY".equals(type);
+        boolean isTravelClaim = "TRAVEL_CLAIM".equals(type);
+        boolean needsProject = isApply || "FUND".equals(type);
 
         if (!isApply && editClaimId == null && payeeBank.isEmpty() && payeeAccount.isEmpty()) {
             String[] saved = st.loadPayee();
@@ -386,10 +390,7 @@ public class WizardPage extends LinearLayout {
         roRow.addView(c2, c2Lp);
         baseCard.addView(roRow, roLp);
 
-        if (isApply) {
-            if (dateStart.isEmpty()) dateStart = Models.todayStr();
-            if (dateEnd.isEmpty() || dateEnd.compareTo(dateStart) < 0) dateEnd = dateStart;
-
+        if (needsProject) {
             baseCard.addView(fieldTitle(ctx, "关联项目 / 预算编号", true));
             List<String> projNames = new ArrayList<>();
             projNames.add("请选择项目（必填）");
@@ -407,6 +408,10 @@ public class WizardPage extends LinearLayout {
             }));
             baseCard.addView(spProject);
             baseCard.addView(errProject);
+        }
+        if (isApply) {
+            if (dateStart.isEmpty()) dateStart = Models.todayStr();
+            if (dateEnd.isEmpty() || dateEnd.compareTo(dateStart) < 0) dateEnd = dateStart;
 
             LinearLayout dateRow = new LinearLayout(ctx);
             dateRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -495,24 +500,30 @@ public class WizardPage extends LinearLayout {
             etRemark.addTextChangedListener(new SimpleWatcher(s -> remark2 = s));
             extraCard.addView(etRemark);
         } else {
-            List<TravelApplyBrief> applies = st.getApprovedApplies();
-            extraCard.addView(fieldTitle(ctx, "关联出差申请（仅已通过可选）", true));
-            List<String> appLabels = new ArrayList<>();
-            appLabels.add("请选择已通过的出差申请（必填）");
-            int appSel = 0;
-            for (int i = 0; i < applies.size(); i++) {
-                TravelApplyBrief a = applies.get(i);
-                appLabels.add(a.claimNo + " · " + a.reason);
-                if (sourceApplyId != null && sourceApplyId == a.id) appSel = i + 1;
+            if (isTravelClaim) {
+                List<TravelApplyBrief> applies = st.getApprovedApplies();
+                extraCard.addView(fieldTitle(ctx, "关联出差申请（仅已通过可选）", true));
+                List<String> appLabels = new ArrayList<>();
+                appLabels.add("请选择已通过的出差申请（必填）");
+                int appSel = 0;
+                for (int i = 0; i < applies.size(); i++) {
+                    TravelApplyBrief a = applies.get(i);
+                    appLabels.add(a.claimNo + " · " + a.reason);
+                    if (sourceApplyId != null && sourceApplyId == a.id) appSel = i + 1;
+                }
+                spSourceApply = styledSpinner(ctx, appLabels, appSel);
+                errSourceApply = errorView(ctx);
+                spSourceApply.setOnItemSelectedListener(new SimpleSelect(pos -> {
+                    sourceApplyId = pos == 0 ? null : applies.get(pos - 1).id;
+                    clearErr(spSourceApply, errSourceApply);
+                }));
+                extraCard.addView(spSourceApply);
+                extraCard.addView(errSourceApply);
+            } else {
+                spSourceApply = null;
+                errSourceApply = null;
+                sourceApplyId = null;
             }
-            spSourceApply = styledSpinner(ctx, appLabels, appSel);
-            errSourceApply = errorView(ctx);
-            spSourceApply.setOnItemSelectedListener(new SimpleSelect(pos -> {
-                sourceApplyId = pos == 0 ? null : applies.get(pos - 1).id;
-                clearErr(spSourceApply, errSourceApply);
-            }));
-            extraCard.addView(spSourceApply);
-            extraCard.addView(errSourceApply);
 
             if (payeeReusedBanner) {
                 TextView reuse = UiKit.text(ctx, "已自动填入您上次使用的收款银行与卡号，可修改", 12f, Models.PRIMARY, false);
@@ -754,7 +765,7 @@ public class WizardPage extends LinearLayout {
     }
 
     private void autoMatchApply() {
-        if ("TRAVEL_APPLY".equals(type) || step != 2 || sourceApplyId != null || spSourceApply == null) return;
+        if (!"TRAVEL_CLAIM".equals(type) || step != 2 || sourceApplyId != null || spSourceApply == null) return;
         String kw = reason.replaceAll("出差申请|报销|费用|申请", "").trim();
         if (kw.length() < 4) return;
         List<TravelApplyBrief> applies = host.store().getApprovedApplies();
@@ -1538,11 +1549,18 @@ public class WizardPage extends LinearLayout {
             rows.add(new String[]{"出差人", persons.size() + " 人"});
             rows.add(new String[]{"行程", legs.size() + " 段"});
         } else {
-            String saNo = "—";
-            for (TravelApplyBrief a : st.getApprovedApplies()) if (sourceApplyId != null && a.id == sourceApplyId) saNo = a.claimNo;
+            if ("FUND".equals(type)) {
+                String pName = "—";
+                for (ProjectItem p : st.projects) if (projectId != null && p.id == projectId) pName = p.code + " · " + p.name;
+                rows.add(new String[]{"关联项目", pName});
+            }
+            if ("TRAVEL_CLAIM".equals(type)) {
+                String saNo = "—";
+                for (TravelApplyBrief a : st.getApprovedApplies()) if (sourceApplyId != null && a.id == sourceApplyId) saNo = a.claimNo;
+                rows.add(new String[]{"关联申请", saNo});
+            }
             double total = 0;
             for (ExpenseItem e : expenses) if (e.amount != null) total += e.amount;
-            rows.add(new String[]{"关联申请", saNo});
             rows.add(new String[]{"报销金额", total > 0 ? Models.money(total) : "—"});
             rows.add(new String[]{"费用明细", expenses.size() + " 条"});
             rows.add(new String[]{"发票", invoices.size() + " 张"});
@@ -1620,11 +1638,13 @@ public class WizardPage extends LinearLayout {
     private void doSave(boolean asDraft) {
         List<String> errs = new ArrayList<>();
         if (reason.trim().isEmpty()) errs.add("事由");
-        if ("TRAVEL_APPLY".equals(type)) {
+        if ("TRAVEL_APPLY".equals(type) || "FUND".equals(type)) {
             if (projectId == null) errs.add("项目");
+        }
+        if ("TRAVEL_APPLY".equals(type)) {
             if (dateStart.isEmpty() || dateEnd.isEmpty()) errs.add("日期");
         } else {
-            if (sourceApplyId == null) errs.add("关联申请");
+            if ("TRAVEL_CLAIM".equals(type) && sourceApplyId == null) errs.add("关联申请");
             if (payeeBank.isEmpty()) errs.add("收款银行");
             if (!payeeAccount.matches("^\\d{19}$") || !Models.luhnValid(payeeAccount)) errs.add("卡号");
             double tot = 0;
@@ -1662,11 +1682,13 @@ public class WizardPage extends LinearLayout {
             showErr(etReason, errReason, "请填写报销 / 出差事由");
             errs.add("事由");
         }
-        if ("TRAVEL_APPLY".equals(type)) {
+        if ("TRAVEL_APPLY".equals(type) || "FUND".equals(type)) {
             if (projectId == null) {
                 showErr(spProject, errProject, "请选择关联项目 / 预算编号");
                 errs.add("项目");
             }
+        }
+        if ("TRAVEL_APPLY".equals(type)) {
             if (dateStart.isEmpty()) {
                 showErr(tvDateStart, errDateStart, "请选择开始日期");
                 errs.add("开始日期");
@@ -1689,7 +1711,7 @@ public class WizardPage extends LinearLayout {
                 }
             }
         } else {
-            if (sourceApplyId == null) {
+            if ("TRAVEL_CLAIM".equals(type) && sourceApplyId == null) {
                 showErr(spSourceApply, errSourceApply, "请选择关联的已通过出差申请");
                 errs.add("关联申请");
             }
@@ -1772,8 +1794,10 @@ public class WizardPage extends LinearLayout {
         }
         List<String> warnings = new ArrayList<>();
         TravelApplyBrief sa = null;
-        for (TravelApplyBrief a : host.store().getApprovedApplies()) {
-            if (sourceApplyId != null && a.id == sourceApplyId) { sa = a; break; }
+        if ("TRAVEL_CLAIM".equals(type)) {
+            for (TravelApplyBrief a : host.store().getApprovedApplies()) {
+                if (sourceApplyId != null && a.id == sourceApplyId) { sa = a; break; }
+            }
         }
         if (sa != null) {
             if (!sa.startDate.isEmpty() && !sa.endDate.isEmpty()) {
@@ -1827,6 +1851,7 @@ public class WizardPage extends LinearLayout {
                 JSONArray la = new JSONArray(); for (LegItem l : legs) la.put(l.toJson());
                 payload.put("legs", la);
             } else {
+                if (projectId != null) payload.put("projectId", projectId);
                 if (sourceApplyId != null) payload.put("sourceApplyId", sourceApplyId);
                 payload.put("payeeBank", payeeBank);
                 payload.put("payeeAccount", payeeAccount);
@@ -1862,6 +1887,8 @@ public class WizardPage extends LinearLayout {
             if (Models.TYPES.containsKey(dt)) type = dt;
             reason = p.optString("reason", reason);
             remark2 = p.optString("remark", remark2);
+            if (p.has("projectId")) projectId = p.optLong("projectId");
+            if (p.has("sourceApplyId") && "TRAVEL_CLAIM".equals(type)) sourceApplyId = p.optLong("sourceApplyId");
             if (p.has("startDate")) dateStart = p.optString("startDate", dateStart);
             if (p.has("endDate")) dateEnd = p.optString("endDate", dateEnd);
             if (p.has("payeeBank")) payeeBank = p.optString("payeeBank", payeeBank);

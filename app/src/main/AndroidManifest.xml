@@ -45,7 +45,7 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
-        <!-- 手写签批、生物识别均为独立测试页，不从报销流程进入。 -->
+        <!-- 手写签批测试页。登录连续输错后的指纹核验走系统 BiometricPrompt。 -->
         <activity
             android:name=".sign.SignatureLabActivity"
             android:exported="false" />
